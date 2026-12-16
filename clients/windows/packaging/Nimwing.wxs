@@ -1,0 +1,60 @@
+<!--
+  Nimwing for Windows x64 — Your AI has hands now.
+  Standalone per-user MSI bundling CPython, Nimwing, native Rust workers,
+  Nimwing Studio templates, and optional REA Reconstruct helpers.
+  REA itself remains an optional add-on. Built with WiX Toolset 5.
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package
+      Name="Nimwing"
+      Manufacturer="Nimwing"
+      Version="$(var.Version)"
+      UpgradeCode="9F4E2B61-7D3A-4E8B-A15C-3E8D9B448008"
+      Scope="perUser"
+      Compressed="yes">
+    <SummaryInformation Description="Nimwing — Your AI has hands now." Manufacturer="Nimwing" />
+    <MajorUpgrade DowngradeErrorMessage="A newer version of Nimwing is already installed." AllowSameVersionUpgrades="yes" />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+
+    <Icon Id="NimwingIcon" SourceFile="$(var.StageDir)\nimwing.ico" />
+    <Property Id="ARPPRODUCTICON" Value="NimwingIcon" />
+    <Property Id="ARPHELPLINK" Value="https://github.com/walidboulanouar/freefall" />
+    <Property Id="ARPNOREPAIR" Value="no" />
+
+    <StandardDirectory Id="LocalAppDataFolder">
+      <Directory Id="ProgramsDir" Name="Programs">
+        <Directory Id="INSTALLFOLDER" Name="Nimwing" />
+      </Directory>
+    </StandardDirectory>
+
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Component Id="StartMenuShortcut" Guid="A72D4B8C-6E51-4F29-B3C8-1D9E7F448008">
+        <Shortcut
+            Id="NimwingAppShortcut"
+            Name="Nimwing"
+            Description="Nimwing — Your AI has hands now."
+            Target="[INSTALLFOLDER]runtime\python\pythonw.exe"
+            Arguments="-I -m nimwing bar"
+            WorkingDirectory="INSTALLFOLDER"
+            Icon="NimwingIcon" />
+        <RegistryValue Root="HKCU" Key="Software\Nimwing" Name="StartMenuShortcut" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+    </StandardDirectory>
+
+    <!-- Everything build-msi.ps1 staged: bin\, runtime\, share\, scripts\, nimwing.ico, LICENSE.txt -->
+    <ComponentGroup Id="Staged" Directory="INSTALLFOLDER">
+      <Files Include="$(var.StageDir)\**" />
+    </ComponentGroup>
+
+    <Component Id="UserPathEntry" Directory="INSTALLFOLDER" Guid="C48E1F92-3A77-4D62-9B10-5A2F8C448008">
+      <Environment Id="NimwingUserPath" Name="PATH" Value="[INSTALLFOLDER]bin" Permanent="no" Part="last" Action="set" System="no" />
+      <RegistryValue Root="HKCU" Key="Software\Nimwing" Name="InstallFolder" Type="string" Value="[INSTALLFOLDER]" KeyPath="yes" />
+    </Component>
+
+    <Feature Id="Main" Title="Nimwing" Description="Nimwing Windows desktop automation, AI voice, and Nimwing Studio." Level="1">
+      <ComponentGroupRef Id="Staged" />
+      <ComponentRef Id="StartMenuShortcut" />
+      <ComponentRef Id="UserPathEntry" />
+    </Feature>
+  </Package>
+</Wix>

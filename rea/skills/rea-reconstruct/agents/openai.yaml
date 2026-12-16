@@ -1,0 +1,4 @@
+interface:
+  display_name: "REA Reconstruct and Improve"
+  short_description: "Recover a behavior, test it, and improve the result"
+  default_prompt: "Use $rea-reconstruct to investigate one behavior from my reference, test an independent version on held-out examples, and verify one improvement."

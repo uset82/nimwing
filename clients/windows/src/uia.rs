@@ -254,7 +254,11 @@ pub fn plan_act(e: &UiaElement, action: &AxAction, current: Option<&str>) -> Res
         // Only when no modern pattern is there: one action, chosen here, never a try-and-fall-through.
         AxAction::Press if p.default_action => UiaAct::DefaultAction,
         AxAction::Press => return Err("bad_command: element has no press action".into()),
-        AxAction::Insert(text) if p.value => UiaAct::SetValue(format!("{}{text}", current.unwrap_or_default())),
+        AxAction::Insert(text) if p.value => {
+            // SetValue writes the entire field. An unreadable value is not an empty field.
+            let prior = current.ok_or("bad_command: could not read the current field value")?;
+            UiaAct::SetValue(format!("{prior}{text}"))
+        }
         AxAction::Insert(_) => return Err("bad_command: element takes no text".into()),
     })
 }
@@ -395,6 +399,19 @@ mod tests {
         assert!(
             locate(std::slice::from_ref(&window), button, &start, reused).is_none(),
             "pid reused"
+        );
+    }
+
+    #[test]
+    fn appending_requires_a_readable_value_even_when_the_field_looks_empty() {
+        let (window, _) = fixture();
+        let field = &window.children[1];
+        let add = AxAction::Insert("abc".into());
+        assert!(plan_act(field, &add, None).is_err());
+        assert_eq!(plan_act(field, &add, Some("")).unwrap(), UiaAct::SetValue("abc".into()));
+        assert_eq!(
+            plan_act(field, &add, Some("ø")).unwrap(),
+            UiaAct::SetValue("øabc".into())
         );
     }
 

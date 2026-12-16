@@ -16,6 +16,7 @@
 use freefall_client_core::backend::{Accessibility, AxAction};
 use freefall_client_core::privacy::{AxNode, TargetBinding};
 use freefall_client_core::protocol::AxElement;
+use windows::Win32::Foundation::E_ACCESSDENIED;
 use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance};
 use windows::Win32::UI::Accessibility::{
     CUIAutomation, IUIAutomation, IUIAutomationCacheRequest, IUIAutomationElement, IUIAutomationExpandCollapsePattern,
@@ -28,7 +29,7 @@ use windows::Win32::UI::Accessibility::{
 };
 use windows::core::BSTR;
 
-use super::probe;
+use super::{input::dispatch_error, probe};
 use crate::uia::{self, Patterns, UiaAct, UiaElement, property};
 use crate::winlist;
 
@@ -49,7 +50,16 @@ const MAX_NODES: usize = 3000;
 const MAX_DEPTH: usize = 40;
 
 fn err(what: &'static str) -> impl Fn(windows::core::Error) -> String {
-    move |e| format!("uia: {what}: {e}")
+    move |e| dispatch_error("uia", what, e)
+}
+
+/// Unsupported patterns are ordinary. An explicit denial must not trigger
+/// a fallback action or be reported as a missing capability.
+fn pattern<T>(query: windows::core::Result<T>) -> Result<Option<T>, String> {
+    match query {
+        Err(e) if e.code() == E_ACCESSDENIED => Err(err("query pattern")(e)),
+        other => Ok(other.ok()),
+    }
 }
 
 pub struct WinAx {
@@ -134,30 +144,27 @@ impl WinAx {
         }
     }
 
-    fn patterns(e: &IUIAutomationElement) -> Patterns {
-        // SAFETY: pattern queries on a live element; failures mean "not supported".
+    fn press_patterns(e: &IUIAutomationElement) -> Result<Patterns, String> {
+        // SAFETY: pattern queries on a live element.
         unsafe {
-            Patterns {
-                invoke: e
-                    .GetCurrentPatternAs::<IUIAutomationInvokePattern>(UIA_InvokePatternId)
-                    .is_ok(),
-                toggle: e
-                    .GetCurrentPatternAs::<IUIAutomationTogglePattern>(UIA_TogglePatternId)
-                    .is_ok(),
-                selection_item: e
-                    .GetCurrentPatternAs::<IUIAutomationSelectionItemPattern>(UIA_SelectionItemPatternId)
-                    .is_ok(),
-                expand_collapse: e
-                    .GetCurrentPatternAs::<IUIAutomationExpandCollapsePattern>(UIA_ExpandCollapsePatternId)
-                    .is_ok(),
-                value: e
-                    .GetCurrentPatternAs::<IUIAutomationValuePattern>(UIA_ValuePatternId)
-                    .is_ok(),
-                default_action: e
-                    .GetCurrentPatternAs::<IUIAutomationLegacyIAccessiblePattern>(UIA_LegacyIAccessiblePatternId)
-                    .and_then(|p| p.CurrentDefaultAction())
-                    .is_ok_and(|a| !a.is_empty()),
-            }
+            Ok(Patterns {
+                invoke: pattern(e.GetCurrentPatternAs::<IUIAutomationInvokePattern>(UIA_InvokePatternId))?.is_some(),
+                toggle: pattern(e.GetCurrentPatternAs::<IUIAutomationTogglePattern>(UIA_TogglePatternId))?.is_some(),
+                selection_item: pattern(
+                    e.GetCurrentPatternAs::<IUIAutomationSelectionItemPattern>(UIA_SelectionItemPatternId),
+                )?
+                .is_some(),
+                expand_collapse: pattern(
+                    e.GetCurrentPatternAs::<IUIAutomationExpandCollapsePattern>(UIA_ExpandCollapsePatternId),
+                )?
+                .is_some(),
+                default_action: pattern(
+                    e.GetCurrentPatternAs::<IUIAutomationLegacyIAccessiblePattern>(UIA_LegacyIAccessiblePatternId)
+                        .and_then(|p| p.CurrentDefaultAction()),
+                )?
+                .is_some_and(|a| !a.is_empty()),
+                ..Default::default()
+            })
         }
     }
 }
@@ -189,6 +196,7 @@ impl Accessibility for WinAx {
             // SAFETY: a window of the target, checked just above.
             let root = match unsafe { self.uia.ElementFromHandleBuildCache(probe::hwnd(root), &self.cache) } {
                 Ok(r) => r,
+                Err(e) if e.code() == E_ACCESSDENIED => return Err(err("read window")(e)),
                 Err(_) => continue, // closed between the list and the read
             };
             let mut e = self.read(&root, false, 0)?;
@@ -206,21 +214,21 @@ impl Accessibility for WinAx {
             .clone();
         let live = self.store.get(found.handle).ok_or("stale_target")?.clone();
         let mut e = found;
-        e.patterns = Self::patterns(&live);
+        if matches!(action, AxAction::Press) {
+            e.patterns = Self::press_patterns(&live)?;
+        }
         // The current text, to append to (never read for a password field:
         // plan_act refuses those before anything is read or written).
         let current = if matches!(action, AxAction::Insert(_)) && !e.is_password {
             // SAFETY: ValuePattern on a live, non-password element of the target.
             unsafe {
-                let p = live
-                    .GetCurrentPatternAs::<IUIAutomationValuePattern>(UIA_ValuePatternId)
-                    .ok();
-                if let Some(p) = &p
-                    && p.CurrentIsReadOnly().map(|b| b.as_bool()).unwrap_or(true)
-                {
+                let p = pattern(live.GetCurrentPatternAs::<IUIAutomationValuePattern>(UIA_ValuePatternId))?
+                    .ok_or("bad_command: element takes no text")?;
+                e.patterns.value = true;
+                if p.CurrentIsReadOnly().map_err(err("check field"))?.as_bool() {
                     return Err("bad_command: the field is read-only".into());
                 }
-                p.and_then(|p| p.CurrentValue().ok()).map(|v| v.to_string())
+                Some(p.CurrentValue().map_err(err("read field"))?.to_string())
             }
         } else {
             None
@@ -252,5 +260,20 @@ impl Accessibility for WinAx {
         }
         .map_err(err("act"))?;
         Ok(act.via())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use windows::Win32::Foundation::E_NOINTERFACE;
+    use windows::core::Error;
+
+    #[test]
+    fn access_denied_cannot_fall_through_to_another_pattern() {
+        assert_eq!(pattern(Ok(7)).unwrap(), Some(7));
+        assert_eq!(pattern::<()>(Err(Error::from_hresult(E_NOINTERFACE))).unwrap(), None);
+        let denied = pattern::<()>(Err(Error::from_hresult(E_ACCESSDENIED))).unwrap_err();
+        assert!(denied.starts_with("access_denied:"));
     }
 }

@@ -33,7 +33,25 @@ pub fn init() -> Result<(), String> {
 /// The app instance for `--private NAME`: the process of the topmost visible
 /// window whose executable is NAME.exe.
 pub fn find_target(name: &str) -> Result<TargetBinding, String> {
-    winlist::find_target(&probe::windows(), name, &probe::image_path)
+    find_target_windows(name).map(|(target, _)| target)
+}
+
+/// Report the scope at bind time from the same snapshot that selected the app.
+pub fn find_target_windows(name: &str) -> Result<(TargetBinding, Vec<isize>), String> {
+    let raw = probe::raw_windows();
+    let windows = winlist::window_infos(&raw, &probe::start_time);
+    let target = winlist::find_target(&windows, name, &probe::image_path).map_err(|err| {
+        if !winlist::minimized_windows(&raw, name, &probe::image_path).is_empty() {
+            format!("{name:?} is running with a minimized window. Restore the intended window from the taskbar and retry. It can stay behind your IDE.")
+        } else {
+            err
+        }
+    })?;
+    let handles = winlist::paint_order(&windows, target)
+        .into_iter()
+        .map(|(h, _)| h)
+        .collect();
+    Ok((target, handles))
 }
 
 /// Capture, UI Automation, input and the process probe. `target` is the

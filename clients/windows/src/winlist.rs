@@ -157,7 +157,21 @@ pub fn find_target(
         .filter(|(_, w)| w.on_screen)
         .find(|(_, w)| image(w.owner.pid).is_some_and(|p| exe_matches(&p, name)))
         .map(|(_, w)| w.owner)
-        .ok_or_else(|| format!("no visible window of an app named {name:?}; start it first"))
+        .ok_or_else(|| format!("no visible window for {name:?}. Open or restore it on this Windows desktop and retry."))
+}
+
+/// Diagnose a failed bind without exposing hidden windows or changing what
+/// can be targeted. The minimized window may have empty frame bounds.
+pub fn minimized_windows(raws: &[RawWindow], name: &str, image: &dyn Fn(u32) -> Option<String>) -> Vec<(isize, u32)> {
+    raws.iter()
+        .filter(|w| w.visible && w.iconic && !w.cloaked)
+        .filter_map(|w| {
+            let pid = owner(w).0;
+            image(pid)
+                .is_some_and(|path| exe_matches(&path, name))
+                .then_some((w.hwnd, pid))
+        })
+        .collect()
 }
 
 #[cfg(test)]
@@ -316,6 +330,26 @@ mod tests {
         );
         assert_eq!(first_window(&[0, 0, 9], 1), 9);
         assert_eq!(first_window(&[0, 0, 0], 1), 1, "the topmost window last");
+    }
+
+    #[test]
+    fn minimized_windows_can_be_diagnosed_but_never_bound() {
+        let mut w = raw(42, 12, [0; 4]);
+        w.iconic = true;
+        let img = |pid| (pid == 12).then(|| "Notepad.exe".to_owned());
+        let rows = std::slice::from_ref(&w);
+        assert_eq!(minimized_windows(rows, "notepad", &img), [(42, 12)]);
+        assert!(minimized_windows(rows, "other.exe", &img).is_empty());
+        assert_eq!(
+            minimized_windows(&[w.clone(), raw(44, 12, [0; 4])], "Notepad.exe", &img).len(),
+            1
+        );
+        assert!(find_target(&window_infos(rows, &|_| Some(1)), "Notepad.exe", &img).is_err());
+        w.cloaked = true;
+        assert!(minimized_windows(std::slice::from_ref(&w), "notepad", &img).is_empty());
+        w.cloaked = false;
+        w.visible = false;
+        assert!(minimized_windows(&[w], "notepad", &img).is_empty());
     }
 
     #[test]

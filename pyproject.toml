@@ -3,15 +3,14 @@ requires = ["setuptools==84.2.1"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "freefall"
-version = "0.1.0"
-description = "Open-source, model-agnostic voice-and-screen computer-use agent for macOS, with an experimental Windows CLI"
+name = "nimwing"
+version = "3.0.0"
+description = "Nimwing — Your AI has hands now. Windows desktop automation, AI agents, voice, and Nimwing Studio."
 readme = "README.md"
 license = { text = "MIT" }
 requires-python = ">=3.11"
-authors = [{ name = "Freefall contributors" }]
+authors = [{ name = "Nimwing contributors" }, { name = "Freefall contributors" }]
 classifiers = [
-  "Operating System :: MacOS :: MacOS X",
   "Operating System :: Microsoft :: Windows",
   "Programming Language :: Python :: 3",
   "License :: OSI Approved :: MIT License",
@@ -60,6 +59,8 @@ dependencies = [
   "msgpack==1.2.4",
   "pillow==13.0.0",
   "mss==10.2.0",
+  "PyYAML==6.0.3",
+  "pywin32==312; sys_platform == 'win32'",
   "pyobjc-core==13.1; sys_platform == 'darwin'",
   "pyobjc-framework-Cocoa==13.1; sys_platform == 'darwin'",
   "pyobjc-framework-Quartz==13.1; sys_platform == 'darwin'",
@@ -97,10 +98,17 @@ dev = ["pytest==9.2.0", "iniconfig==2.3.1", "packaging==26.4", "pluggy==1.7.0", 
        "coverage==7.18.0"]
 
 [project.scripts]
+nimwing = "nimwing.cli:main"
+skydive = "nimwing.cli:compat_main"
 freefall = "freefall.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.data-files]
+"share/nimwing/rea-reconstruct" = ["rea/skills/rea-reconstruct/SKILL.md"]
+"share/nimwing/rea-reconstruct/scripts" = ["rea/skills/rea-reconstruct/scripts/init_case.py", "rea/skills/rea-reconstruct/scripts/compare_cases.py"]
+"share/nimwing/rea-reconstruct/references" = ["rea/skills/rea-reconstruct/references/*.md"]
 
 [tool.setuptools.package-data]
 # tested_models.json: the providers catalog. update_keys.json: public keys that

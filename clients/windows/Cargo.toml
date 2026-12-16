@@ -11,14 +11,29 @@ publish.workspace = true
 name = "freefall-windows"
 path = "src/main.rs"
 
+[[bin]]
+name = "nimwing-worker"
+path = "src/bin/nimwing-worker.rs"
+
+[[bin]]
+name = "skydive-worker"
+path = "src/bin/skydive-worker.rs"
+
 # Win32 test target for the end-to-end test on windows-latest: a window with
 # a text field, a password field and a button. On other OSes it only says so.
+[[bin]]
+name = "nimwing-fixture"
+path = "src/bin/nimwing-fixture.rs"
+
 [[bin]]
 name = "freefall-fixture"
 path = "src/bin/fixture.rs"
 
 [dependencies]
 freefall-client-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+data-encoding = "=2.11.1"
 
 # Microsoft's own projection of the Windows API, pinned exactly (Cargo.lock
 # holds every transitive crate with its checksum). Only the features used.

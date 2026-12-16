@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Regional snapshot · SkyDive Charts</title>
+<style>
+*{box-sizing:border-box}
+:root{font:15px/1.45 "Segoe UI",system-ui,sans-serif;color:#132641;background:#f3f6fa;--blue:#215ed9;--soft:#e2e9f1;--quiet:#526883;--teal:#047864}
+body{margin:0}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;border:0;border-radius:9px;background:none;font-size:14px;font-weight:600}
+button:disabled{opacity:.45;cursor:default}
+button:hover:enabled{background:#edf3fc}
+:focus-visible{outline:3px solid #408bff;outline-offset:2px}
+nav,header,.toolbar,.totals,.brand,.kicker,button{display:flex;align-items:center}
+nav,header,.toolbar,.totals{justify-content:space-between;gap:12px}
+nav{border-bottom:1px solid var(--soft);background:white;padding:17px max(5%,(100vw - 1140px)/2)}
+.brand{font-size:19px;font-weight:720;letter-spacing:-.7px;gap:10px}
+.brand span{padding-left:12px;border-left:1px solid #d7e1ed;color:var(--quiet);letter-spacing:0;font-size:14px;font-weight:500}
+button{gap:8px;justify-content:center;min-height:38px;padding:8px 12px}
+#export{color:white;background:var(--blue);padding:11px 17px;box-shadow:0 2px 3px #233f871e}
+#export:hover{background:#1749b6}
+main{width:min(90%,1140px);margin:clamp(24px,5vh,56px) auto}
+h1,h2,p{margin:0}
+h1{font-size:clamp(29px,3vw,42px);letter-spacing:-1.5px;font-weight:680}
+h2{font-size:18px;font-weight:680;letter-spacing:-.35px}
+header{margin-bottom:25px;align-items:flex-end;flex-wrap:wrap}
+header p,.hint,footer,#reset,#sort{color:var(--quiet)}
+header p{margin-top:5px}
+.kicker{font-size:12px;font-weight:700;letter-spacing:1.35px;color:var(--teal);gap:8px;text-transform:uppercase;margin-bottom:5px}
+.kicker::before{content:"";display:block;width:7px;height:7px;border-radius:50%;background:#06987f}
+#reset{border:1px solid #d5dfec;font-size:13px}
+.grid{display:grid;grid-template-columns:minmax(0,1.9fr) minmax(330px,1fr);gap:20px;align-items:start}
+section{min-width:0;border-radius:18px;background:white;border:1px solid #e1e8f1;box-shadow:0 5px 12px #26355604;padding:24px}
+.toolbar{margin-bottom:19px}
+#plot .toolbar{min-height:38px}
+.hint,footer{font-size:13px}
+.mode{display:flex;border-radius:10px;background:#f0f4f9;padding:3px}
+.mode button{font-size:13px;color:var(--quiet);min-height:32px;padding:5px 12px}
+.mode button[aria-pressed=true]{background:white;color:#174eb9;box-shadow:0 1px 5px #152a4b21;border-radius:7px}
+#chart{display:grid;align-content:center;gap:20px;min-height:282px}
+.line{display:grid;grid-template-columns:minmax(72px,21%) 1fr minmax(45px,15%);align-items:center;gap:12px}
+.label,.number{font-size:14px;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.number{text-align:right;font-variant-numeric:tabular-nums;font-weight:650}
+.track{border-radius:5px;height:26px;background:#f1f5fa;overflow:hidden}
+.fill{height:100%;background:#3773ec;border-radius:5px}
+.lead .fill{background:#089780}
+.lead .number{color:var(--teal)}
+.totals{margin-top:24px;padding-top:22px;border-top:1px solid var(--soft);gap:0}
+.totals div{min-width:0;flex:1}
+.totals div+div{border-left:1px solid var(--soft);padding-left:5%}
+.totals span,.fields{font-size:12px;font-weight:600;color:#556e8b;text-transform:uppercase;letter-spacing:.65px}
+.totals strong{display:block;font-size:clamp(18px,2vw,25px);font-weight:650;letter-spacing:-.4px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;padding-right:6px}
+#leader{color:var(--teal)}
+.row,.fields{display:grid;grid-template-columns:minmax(0,1fr) minmax(75px,29%) 32px;gap:8px;align-items:center;margin-bottom:10px}
+.fields{padding:0 2px}
+.fields span:last-child{text-align:right;padding-right:9px}
+input{padding:8px 10px;border:1px solid #dce4ee;border-radius:8px;min-width:0;font-size:14px;background:#fcfdff}
+input[type=number]{text-align:right;font-variant-numeric:tabular-nums;appearance:textfield}
+input::-webkit-inner-spin-button{appearance:none}
+.row button{padding:0;color:#69819d;font-size:20px;font-weight:400}
+.row button:hover:enabled{color:#a72e3c;background:#fff4f4}
+#add{width:100%;background:#eef4ff;color:#194eb8;margin-top:14px}
+#add:hover:enabled{background:#e0ebff}
+#sort{font-size:13px;padding:0 6px}
+#message{font-size:13px;color:#9e3e23;margin-top:10px}
+#message:empty{margin:0}
+footer{display:flex;align-items:center;gap:8px;line-height:1.6;margin-top:20px}
+svg{flex-shrink:0}
+@media(max-width:860px){.grid{grid-template-columns:1fr}#chart{min-height:0}.brand span{display:none}}
+@media(max-width:520px){section{padding:17px}.line{gap:8px}.totals div+div{padding-left:3%}.totals span{font-size:11px}#export{padding:10px}.brand{gap:6px}h2{font-size:16px}.mode button{padding:4px 8px}input{font-size:16px}.toolbar{gap:7px}header{margin-bottom:17px}.totals strong{font-size:17px}}
+</style>
+</head>
+<body>
+<nav>
+  <div class="brand">
+    <svg aria-hidden="true" width="32" height="32" viewBox="0 0 32 32">
+      <rect width="32" height="32" rx="9" fill="#215ed9"/>
+      <path d="M8 21v-4m8 4V8m8 13V12" stroke="white" stroke-width="4" stroke-linecap="round"/>
+    </svg>
+    SkyDive <span>Chart editor</span>
+  </div>
+  <button id="export"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 1v9M4 6l4 4 4-4M2 11v3h12v-3"/></svg>Export CSV</button>
+</nav>
+<main>
+  <header>
+    <div>
+      <div class="kicker">Interactive sample</div>
+      <h1>Regional snapshot</h1>
+      <p>Edit the sample counts, compare regions and export your own data.</p>
+    </div>
+    <button id="reset">Reset sample</button>
+  </header>
+  <div class="grid">
+    <section id="plot" aria-labelledby="chart-title">
+      <div class="toolbar">
+        <h2 id="chart-title">By region</h2>
+        <div class="mode" aria-label="Display units" role="group">
+          <button id="counts" aria-pressed="true">Count</button>
+          <button id="shares" aria-pressed="false">Share</button>
+        </div>
+      </div>
+      <div id="chart" aria-label="Regional bar chart"></div>
+      <div class="totals">
+        <div><span>Total</span><strong id="total"></strong></div>
+        <div><span>Average</span><strong id="mean"></strong></div>
+        <div><span>Top region</span><strong id="leader"></strong></div>
+      </div>
+    </section>
+    <section aria-labelledby="edit-title">
+      <div class="toolbar">
+        <h2 id="edit-title">Edit data</h2>
+        <button id="sort">↓ Sort by count</button>
+      </div>
+      <div class="fields"><span>Region</span><span>Count</span></div>
+      <div id="rows"></div>
+      <button id="add">+ Add region</button>
+      <p id="message" role="status"></p>
+    </section>
+  </div>
+  <footer><svg aria-hidden="true" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="7" width="12" height="8" rx="2"/><path d="M5 7V4a3 3 0 0 1 6 0v3"/></svg>
+    Offline workspace. Export to keep your changes before closing or reloading.
+  </footer>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const sample = () => [['Nordland',134],['Vestland',206],['Rogaland',89],['Trøndelag',172],['Agder',64],['Innlandet',119]];
+let data = sample(), percentage = false;
+const fmt = n => n.toLocaleString('en-US',{maximumFractionDigits:1});
+function node(tag,text,kind) {
+  const el=document.createElement(tag);
+  if(text!==null) el.textContent=text;
+  if(kind) el.className=kind;
+  return el;
+}
+function draw(){
+  const ok=data.every(([label,n])=>label.trim() && !/^\s*[=+@-]/.test(label) && n!=='' && Number.isSafeInteger(+n) && +n>=0 && +n<=99999999);
+  $('message').textContent=ok?'':'Use plain region names and whole counts from 0 to 99,999,999.';
+  $('export').disabled=$('sort').disabled=!ok;
+  $('chart').replaceChildren();
+  const values=data.map(row=>+row[1]);
+  const sum=values.reduce((x,y)=>x+y,0),peak=Math.max(...values);
+  $('total').textContent=ok?fmt(sum):'—';
+  $('mean').textContent=ok?fmt(sum/values.length):'—';
+  const lead=ok && peak?data[values.indexOf(peak)][0]:'—';
+  $('leader').textContent=lead;
+  $('leader').title=lead;
+  if(!ok){ $('chart').append(node('p','Complete each row to see the chart.','hint'));return; }
+  for(const [label,n] of data){
+    const share=sum?+n/sum:0, isTop=peak>0 && +n===peak;
+    const line=node('div',null,isTop?'line lead':'line');
+    const name=node('span',label,'label');
+    name.title=label;
+    const track=node('div',null,'track'), fill=node('div',null,'fill');
+    fill.style.width=100*(percentage?share:+n/(peak||1))+'%';
+    track.append(fill);
+    const value=node('span', percentage?fmt(share*100)+'%':fmt(+n),'number');
+    value.title=value.textContent;
+    line.append(name,track,value);
+    $('chart').append(line);
+  }
+}
+function edit(){
+  $('rows').replaceChildren();
+  data.forEach((pair,i)=>{
+    const row=node('div',null,'row');
+    ['Region','Count'].forEach((label,k)=>{
+      const input=node('input',null);
+      input.type=k?'number':'text';
+      if(k){input.min='0';input.max='99999999';}
+      else input.maxLength=48;
+      input.value=pair[k];
+      input.setAttribute('aria-label',label+' '+(i+1));
+      input.oninput=()=>{pair[k]=input.value;draw();};
+      row.append(input);
+    });
+    const remove=node('button','×');
+    remove.setAttribute('aria-label','Remove region '+(i+1));
+    remove.disabled=data.length===1;
+    remove.onclick=()=>{data.splice(i,1);edit();};
+    row.append(remove);
+    $('rows').append(row);
+  });
+  $('add').disabled=data.length>=20;
+  draw();
+}
+function mode(value){
+  percentage=value;
+  $('counts').setAttribute('aria-pressed',String(!value));
+  $('shares').setAttribute('aria-pressed',String(value));
+  draw();
+}
+$('counts').onclick=()=>mode(false);
+$('shares').onclick=()=>mode(true);
+$('sort').onclick=()=>{data.sort((a,b)=>b[1]-a[1]);edit();};
+$('add').onclick=()=>{data.push(['Region '+(data.length+1),0]);edit();$('rows').lastChild.firstChild.select();};
+$('reset').onclick=()=>{data=sample();edit();mode(false);};
+$('export').onclick=()=>{
+  const rows=data.map(([name,count])=>[name,+count]);
+  const quote=s=>'"'+String(s).replaceAll('"','""')+'"';
+  const csv=[['Region','Count'], ...rows].map(row=>row.map(quote).join(',')).join('\r\n');
+  const link=document.createElement('a');
+  link.href=URL.createObjectURL(new Blob([csv], {type:'text/csv;charset=utf-8'}));
+  link.download='regional-snapshot.csv';
+  link.click();
+  setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+};
+edit();
+</script>
+</body>
+</html>

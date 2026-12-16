@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 192" width="680" height="192" role="img" aria-label="Nimwing — Your AI has hands now.">
+  <defs>
+    <linearGradient id="nwWingLock" x1="8%" y1="32%" x2="92%" y2="68%">
+      <stop offset="0%" stop-color="#316BFF"/>
+      <stop offset="100%" stop-color="#805CFF"/>
+    </linearGradient>
+  </defs>
+  <g transform="translate(18 20) scale(0.296875)">
+    <rect x="2" y="2" width="508" height="508" rx="114" fill="#090C14" stroke="#316BFF" stroke-opacity="0.45" stroke-width="6"/>
+    <path d="M 256 308 C 196 212 118 134 48 178 C 22 214 44 344 124 372 C 184 392 226 352 256 308 C 316 212 394 134 464 178 C 490 214 468 344 388 372 C 328 392 286 352 256 308 Z"
+          fill="none" stroke="url(#nwWingLock)" stroke-width="38" stroke-linecap="round" stroke-linejoin="round"/>
+    <polygon points="228,114 228,294 265,258 294,318 320,306 291,246 342,238" fill="#090C14" stroke="#090C14" stroke-width="22" stroke-linejoin="round"/>
+    <polygon points="228,114 228,294 265,258 294,318 320,306 291,246 342,238" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="5" stroke-linejoin="round"/>
+  </g>
+  <text x="198" y="106" fill="#090C14" font-family="'Segoe UI', Inter, system-ui, -apple-system, sans-serif" font-size="76" font-weight="700" letter-spacing="-2.4">Nimwing</text>
+  <text x="202" y="154" fill="#596580" font-family="'Segoe UI', Inter, system-ui, -apple-system, sans-serif" font-size="24" font-weight="500" letter-spacing="0.2">Your AI has hands now.</text>
+</svg>

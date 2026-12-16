@@ -476,7 +476,10 @@ dependencies = [
 name = "freefall-windows"
 version = "0.1.0"
 dependencies = [
+ "data-encoding",
  "freefall-client-core",
+ "serde",
+ "serde_json",
  "windows",
 ]
 

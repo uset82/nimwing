@@ -12,7 +12,7 @@ use freefall_client_core::backend::Input;
 use freefall_client_core::plan::{Held, PlannedEvent};
 use freefall_client_core::privacy::TargetBinding;
 use freefall_client_core::protocol::Mode;
-use windows::Win32::Foundation::{HWND, LPARAM, POINT, WPARAM};
+use windows::Win32::Foundation::{E_ACCESSDENIED, HWND, LPARAM, POINT, WPARAM};
 use windows::Win32::Graphics::Gdi::ScreenToClient;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     GetAsyncKeyState, GetKeyboardLayout, HKL, INPUT, INPUT_0, INPUT_KEYBOARD, INPUT_MOUSE, KEYBD_EVENT_FLAGS,
@@ -35,8 +35,15 @@ pub struct WinInput {
     held: Held,
 }
 
-fn err(what: &'static str) -> impl Fn(windows::core::Error) -> String {
-    move |e| format!("input: {what}: {e}")
+/// The Windows bindings convert Win32 error 5 to the same HRESULT as COM.
+pub(super) fn dispatch_error(source: &str, operation: &str, e: windows::core::Error) -> String {
+    if e.code() == E_ACCESSDENIED {
+        return format!(
+            "access_denied: Windows denied {source} {operation} (error 5, 0x80070005). \
+             The app may be protected or running at a higher integrity level. Use a normal, non-elevated window."
+        );
+    }
+    format!("{source}: {operation}: {e}")
 }
 
 /// The window is the bound instance's (same pid, same start time).
@@ -63,10 +70,10 @@ fn focus_window(target: TargetBinding) -> Result<HWND, String> {
             cbSize: size_of::<GUITHREADINFO>() as u32,
             ..Default::default()
         };
-        let candidates = if GetGUIThreadInfo(thread, &mut gui).is_ok() {
-            [gui.hwndFocus, gui.hwndCaret, gui.hwndActive].map(|h| h.0 as isize)
-        } else {
-            [0; 3]
+        let candidates = match GetGUIThreadInfo(thread, &mut gui) {
+            Ok(()) => [gui.hwndFocus, gui.hwndCaret, gui.hwndActive].map(|h| h.0 as isize),
+            Err(e) if e.code() == E_ACCESSDENIED => return Err(dispatch_error("input", "focus lookup", e)),
+            Err(_) => [0; 3],
         };
         let h = probe::hwnd(winlist::first_window(&candidates, top.0 as isize));
         if !owned_by(h, target) {
@@ -78,7 +85,8 @@ fn focus_window(target: TargetBinding) -> Result<HWND, String> {
 
 fn post(h: HWND, msg: u32, wparam: usize, lparam: isize) -> Result<(), String> {
     // SAFETY: PostMessageW copies the values; the window was checked to be the target's.
-    unsafe { PostMessageW(Some(h), msg, WPARAM(wparam), LPARAM(lparam)) }.map_err(err("post"))
+    unsafe { PostMessageW(Some(h), msg, WPARAM(wparam), LPARAM(lparam)) }
+        .map_err(|e| dispatch_error("input", "post", e))
 }
 
 fn background(events: &[PlannedEvent], target: TargetBinding) -> Result<&'static str, String> {
@@ -290,5 +298,23 @@ impl Input for WinInput {
             return Err(format!("input: Windows blocked releasing {}", names.join(", ")));
         }
         Ok(names)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use windows::Win32::Foundation::{E_FAIL, ERROR_ACCESS_DENIED};
+    use windows::core::Error;
+
+    #[test]
+    fn win32_and_uia_access_failures_are_distinct_from_generic_failures() {
+        let denied = dispatch_error("input", "post", Error::from_hresult(ERROR_ACCESS_DENIED.to_hresult()));
+        assert!(denied.starts_with("access_denied:"));
+        assert!(denied.contains("input post"));
+        let uia = dispatch_error("uia", "act", Error::from_hresult(E_ACCESSDENIED));
+        assert!(uia.starts_with("access_denied:"));
+        assert!(uia.contains("uia act"));
+        assert!(dispatch_error("uia", "act", Error::from_hresult(E_FAIL)).starts_with("uia: act:"));
     }
 }
