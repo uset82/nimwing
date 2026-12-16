@@ -7,6 +7,7 @@ invalidates the current dispatch immediately, even before the owner processes it
 from __future__ import annotations
 
 import os
+import math
 import secrets
 import threading
 import time
@@ -203,7 +204,7 @@ class WindowsDesktop:
                 op = action["op"]
                 if op in ("type", "press"):
                     self._keyboard(action, listener.tag, check)
-                elif op in ("click", "double", "drag", "scroll"):
+                elif op in ("click", "double", "drag", "scroll", "stroke"):
                     self._pointer(action, listener.tag, check)
                 else:
                     raise ValueError("Unknown desktop operation.")
@@ -224,7 +225,7 @@ class WindowsDesktop:
             data = text.encode("utf-16le")
             events = [(data[i] | data[i + 1] << 8, _UNICODE) for i in range(0, len(data), 2)]
         target, focus, _ = self.api.window(None, require_focus=True)
-        if a.get("_target", target) != target:
+        if a.get("_target", target) != target or a.get("_focus", focus) != focus:
             raise RuntimeError("The keyboard target changed. Observe again.")
         for value, flags in events:
             check()
@@ -247,12 +248,20 @@ class WindowsDesktop:
         def coords(p):
             return _absolute(p[0], left, width), _absolute(p[1], top, height)
 
+        def stable():
+            if "_bounds" in a and (
+                self.api.foreground_pid() != target["pid"]
+                or self.api.window_bounds(target["hwnd"]) != tuple(a["_bounds"])
+            ):
+                raise RuntimeError("The approved window moved. Observe again.")
+
         def move(p):
             check()
             self._active()
             x, y = coords(p)
             if self.api.virtual_bounds() != bounds:
                 raise RuntimeError("Display layout changed. Observe again.")
+            stable()
             check()
             self.api.dispatch(tag, "mouse", 0, _MOUSE_MOVE, x, y)
             deadline = time.monotonic() + 0.05
@@ -268,6 +277,12 @@ class WindowsDesktop:
         target, _, control = self.api.window(point)
         if a.get("_target", target) != target:
             raise RuntimeError("The pointer target changed. Observe again.")
+        if op == "stroke":
+            path = [tuple(p) for p in a["points"]]
+            if not 2 <= len(path) <= 128 or path[0] != point:
+                raise ValueError("Invalid stroke.")
+            for p in path:
+                coords(p)
         if op == "drag":
             end = a["to_x"], a["to_y"]
             coords(end)
@@ -283,6 +298,7 @@ class WindowsDesktop:
             now, _, hovered = self.api.window(point)
             if self.api.cursor() != point or now != target or hovered != control:
                 raise RuntimeError("Pointer target changed. Observe again.")
+            stable()
             check()
             if op == "scroll":
                 self.api.dispatch(tag, "mouse", a["delta"], _WHEEL)
@@ -290,6 +306,18 @@ class WindowsDesktop:
             self.api.dispatch(tag, "mouse", 0, _LEFT_DOWN)
             try:
                 check()
+                if op == "stroke":
+                    for (ax, ay), (bx, by) in zip(path, path[1:]):
+                        # Short, interruptible segments. Spend more time on short, precise curves.
+                        count = max(2, math.ceil(math.hypot(bx - ax, by - ay) / 7))
+                        for i in range(1, count + 1):
+                            check()
+                            p = round(ax + (bx - ax) * i / count), round(ay + (by - ay) * i / count)
+                            time.sleep(0.005 if count > 6 else 0.009)
+                            check()
+                            if self.api.foreground_pid() != target["pid"] or self.api.window(p)[0] != target:
+                                raise RuntimeError("Canvas moved during input.")
+                            move(p)
                 if op == "drag":
                     for i in range(1, 21):
                         p = tuple(round(v + (w - v) * i / 20) for v, w in zip(point, end))

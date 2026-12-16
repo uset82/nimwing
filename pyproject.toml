@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "nimwing"
-version = "4.0.0"
+version = "4.1.0"
 description = "Nimwing — Your AI has hands now. Windows, Android and iPhone control from your AI assistant."
 readme = "README.md"
 license = { text = "MIT" }
@@ -61,6 +61,7 @@ dependencies = [
   "mss==10.2.0",
   "PyYAML==6.0.3",
   "pywin32==312; sys_platform == 'win32'",
+  "comtypes==1.4.15; sys_platform == 'win32'",
   "pyobjc-core==13.1; sys_platform == 'darwin'",
   "pyobjc-framework-Cocoa==13.1; sys_platform == 'darwin'",
   "pyobjc-framework-Quartz==13.1; sys_platform == 'darwin'",

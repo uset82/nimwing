@@ -1,9 +1,9 @@
-"""Register or migrate the local Nimwing 4.0.0 stdio MCP server across Windows AI clients.
+"""Register or migrate the local Nimwing 4.1.0 stdio MCP server across Windows AI clients.
 
 Supports Codex, Claude Code, DeepSeek Harness, WorkBuddy AI, and Antigravity.
 Replaces any matching legacy `skydive` server entry in-place so no client ever
 ends up with duplicate servers, creates byte-exact backups for rollback, and
-verifies all 15 `nimwing_*` tools and version 4.0.0 over a real stdio handshake.
+verifies all 15 `nimwing_*` tools and version 4.1.0 over a real stdio handshake.
 """
 
 from __future__ import annotations
@@ -22,7 +22,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 ARGS = ["-I", "-m", "nimwing", "mcp"]
-VERSION = "4.0.0"
+VERSION = "4.1.0"
 TOOLS = {
     "nimwing_status",
     "nimwing_demo",
@@ -236,8 +236,12 @@ def _yaml(text, launch):
             if not isinstance(entry, dict):
                 continue
             cfg = entry.get("config")
-            is_nimwing = (isinstance(cfg, dict) and cfg.get("serverName") == "nimwing") or entry.get("id") == "nimwing-mcp"
-            is_skydive = (isinstance(cfg, dict) and cfg.get("serverName") == "skydive") or entry.get("id") == "skydive-mcp"
+            is_nimwing = (isinstance(cfg, dict) and cfg.get("serverName") == "nimwing") or entry.get(
+                "id"
+            ) == "nimwing-mcp"
+            is_skydive = (isinstance(cfg, dict) and cfg.get("serverName") == "skydive") or entry.get(
+                "id"
+            ) == "skydive-mcp"
             if is_nimwing:
                 if found_nimwing or entry.get("name") != name or entry.get("disabled"):
                     raise SetupError("Conflicting Nimwing Cordis patch.")
@@ -294,8 +298,10 @@ def _yaml(text, launch):
     if text.strip() == "[]":
         text = ""
     entry = {"id": "nimwing-mcp", "name": name, "config": {**wanted, "toolCallTimeoutMs": 180000}}
-    return text + ("\n" if text and not text.endswith("\n") else "") + yaml.safe_dump(
-        [{"insert": [entry]}], sort_keys=False, allow_unicode=True
+    return (
+        text
+        + ("\n" if text and not text.endswith("\n") else "")
+        + yaml.safe_dump([{"insert": [entry]}], sort_keys=False, allow_unicode=True)
     )
 
 
@@ -477,6 +483,17 @@ async def probe(python: Path, *, verify_mobile=False):
                     if not {"android", "iphone"} <= report.get("mobile", {}).keys():
                         raise SetupError("Missing mobile capabilities in nimwing_status.")
                     fields = schemas["nimwing_connect"].get("properties", {})
+                    if (
+                        report.get("windows_tasks", {}).get("version") != 1
+                        or not {"plan", "recovery_id"} <= fields.keys()
+                    ):
+                        raise SetupError("Windows task support is unavailable.")
+                    preview = await client.call_tool(
+                        "nimwing_connect", {"scope": "desktop", "mode": "dry-run", "plan": "cat-and-note"}
+                    )
+                    details = preview.structuredContent or {}
+                    if preview.isError or details.get("total") != 18 or details.get("desktop_accessed") is not False:
+                        raise SetupError("Windows task preview failed.")
                     if not {"device", "device_id", "transport"} <= fields.keys():
                         raise SetupError("Missing phone options in nimwing_connect.")
                     # An impossible combination must be rejected by routing before consent or device I/O.

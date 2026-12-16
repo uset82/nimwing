@@ -1,4 +1,4 @@
-# Nimwing 4.0.0 for Windows — Operator Guide
+# Nimwing 4.1.0 for Windows — Operator Guide
 
 [README](README.md) · [Installation & MSI Guide](docs/installation.md) · [Android and iPhone](docs/mobile.md) · [Verification Report](docs/nimwing-verification.md) · [References](docs/github-repositories.md)
 
@@ -6,9 +6,15 @@
 
 Give your request to **Codex**, **Claude Code**, **WorkBuddy AI**, **Antigravity**, or **DeepSeek Harness**. Each client launches the local `nimwing` MCP server on demand over stdio. One client controls one Windows app, the desktop or a phone at a time. The standalone Start menu app (`Nimwing`) is optional.
 
+## Run a supervised Windows task
+
+Check that `nimwing_status` returns version 4.1.0 and `windows_tasks.version` 1. For a request to draw a cat in Paint and describe it in Notepad, send one `nimwing_connect(device="windows", scope="desktop", mode="drive", task="Draw a cat in Paint and describe it in a new Notepad tab", plan="cat-and-note")`. For the drawing alone choose `plan="cat"`. Set `mode="dry-run"` to validate the plan without accessing the desktop.
+
+Poll status for progress. Leave approval and Resume to the user. After a transport failure, check status before doing anything else. Avoid launching a second task or issuing additional clicks. Only claim success when the controller returns `state="done"` and all steps are verified. See [task format, recovery and limitations](docs/windows-tasks.md). This feature is a candidate pending live verification.
+
 ## Check your IDE setup
 
-Reload the `nimwing` MCP server in each open IDE (or restart the IDE) and open a fresh chat. Confirm version **4.0.0** via `nimwing_status` and check for these **15 `nimwing_*` tools**.
+Reload the `nimwing` MCP server in each open IDE (or restart the IDE) and open a fresh chat. Confirm version **4.1.0** via `nimwing_status` and check for these **15 `nimwing_*` tools**.
 
 1. `nimwing_status` — session, studio, team, and capability status
 2. `nimwing_demo` — synthetic 2-control self-check (no desktop or audio access)
@@ -37,7 +43,7 @@ nimwing setup-key        # Store OpenRouter API key in Windows Credential Manage
 nimwing migrate          # Preview migration from legacy SkyDive Studio & credentials
 nimwing migrate --apply  # Copy legacy projects, teams DB, and credentials reversibly
 nimwing migrate --rollback
-nimwing --version        # Print Nimwing 4.0.0
+nimwing --version        # Print Nimwing 4.1.0
 ```
 
 The legacy `skydive` command temporarily forwards to `nimwing`.

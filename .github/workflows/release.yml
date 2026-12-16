@@ -11,9 +11,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Nimwing release version (e.g. 4.0.0)"
+        description: "Nimwing release version (e.g. 4.1.0)"
         required: true
-        default: "4.0.0"
+        default: "4.1.0"
 
 permissions:
   contents: read

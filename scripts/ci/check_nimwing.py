@@ -17,7 +17,17 @@ def check_runtime(version: str) -> None:
     root = python.parents[2]
     if metadata.version("nimwing") != version:
         raise ValueError("MSI version must match the installed Nimwing package.")
-    for module in ("tkinter", "sqlite3", "ssl"):
+    for module in (
+        "tkinter",
+        "sqlite3",
+        "ssl",
+        "comtypes.client",
+        "win32pipe",
+        "win32com.shell.shell",
+        "win32job",
+        "nimwing.tasks.host",
+        "nimwing.tasks.input",
+    ):
         import_module(module)
     mobile = import_module("nimwing.mobile")
     package = Path(mobile.__file__).resolve().parent
@@ -37,6 +47,7 @@ def check_runtime(version: str) -> None:
     if not (
         report["ok"]
         and report["version"] == version
+        and report["windows_tasks"]["version"] == 1
         and report["desktop_accessed"] is False
         and Path(report["worker"]).resolve() == root / "bin/nimwing-worker.exe"
         and {"android", "iphone"} <= report["mobile"].keys()

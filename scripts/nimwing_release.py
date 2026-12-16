@@ -20,7 +20,7 @@ import subprocess
 import sys
 
 OWNER = "Nimwing for Windows"
-STAGE = "4.0.0"
+STAGE = "4.1.0"
 SITE = "Lib/site-packages"
 
 

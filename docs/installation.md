@@ -1,30 +1,32 @@
 # Installing, Upgrading, and Uninstalling Nimwing (Windows x64)
 
-Nimwing ships as a per-user Windows Installer package (`Nimwing-4.0.0-x64.msi`) with CPython 3.13 x64, pinned Windows dependencies and native Rust workers (`nimwing-worker.exe` and `nimwing-fixture.exe`). **End users do not need Python or Rust installed.** The MSI installs software on Windows only. Android and iPhone connections require [separate setup](mobile.md).
+Nimwing ships as a per-user Windows Installer package (`Nimwing-4.1.0-x64.msi`) with CPython 3.13 x64, pinned Windows dependencies and native Rust workers (`nimwing-worker.exe` and `nimwing-fixture.exe`). **End users do not need Python or Rust installed.** The MSI installs software on Windows only. Android and iPhone connections require [separate setup](mobile.md).
 
 ## 1. Verify the SHA-256 checksum
 
 Before installing, compare each file's SHA-256 hash with its entry in `SHA256SUMS.txt`.
 
 ```powershell
-Get-FileHash .\dist\Nimwing-4.0.0-x64.msi -Algorithm SHA256
+Get-FileHash .\dist\Nimwing-4.1.0-x64.msi -Algorithm SHA256
 Get-Content .\dist\SHA256SUMS.txt
 ```
 
-Confirm the 64-character hex digests match. If using the optional Android companion, repeat the check for `.\dist\Nimwing-Controls-4.0.0.apk`.
+Confirm the 64-character hex digests match. This Windows candidate has no new Android companion. If using the optional Android companion, verify its own checksum separately.
+
+**4.1.0 is a test candidate.** Use an isolated runtime or disposable user profile for [task acceptance and rollback](windows-tasks.md). Leave your working installation in place until all five IDEs pass.
 
 ## 2. Clean installation (per-user, no administrator rights required)
 
 For an interactive installation, run the MSI from PowerShell.
 
 ```powershell
-msiexec /i .\dist\Nimwing-4.0.0-x64.msi
+msiexec /i .\dist\Nimwing-4.1.0-x64.msi
 ```
 
 For a silent installation with a log, add `/qn` and `/l*v`.
 
 ```powershell
-msiexec /i .\dist\Nimwing-4.0.0-x64.msi /qn /l*v nimwing-install.log
+msiexec /i .\dist\Nimwing-4.1.0-x64.msi /qn /l*v nimwing-install.log
 ```
 
 The installer uses `%LOCALAPPDATA%\Programs\Nimwing` for the following files.
@@ -56,7 +58,7 @@ To target specific clients, list them individually.
 nimwing register-clients --client Antigravity --client Codex --apply --verify
 ```
 
-Reload each IDE after registration so it discovers all 15 `nimwing_*` tools and version `4.0.0`. The same registration covers phones.
+Reload each IDE after registration so it discovers all 15 `nimwing_*` tools and version `4.1.0`. The same registration covers phones.
 
 ### Optional phone setup
 
@@ -93,7 +95,7 @@ Stop all sessions, close Nimwing and exit the IDEs. Run the newer `Nimwing-<vers
 Use **Windows Settings → Apps → Installed apps → Nimwing** or run the uninstall command from PowerShell.
 
 ```powershell
-msiexec /x .\dist\Nimwing-4.0.0-x64.msi /qn
+msiexec /x .\dist\Nimwing-4.1.0-x64.msi /qn
 ```
 
 Uninstalling removes `%LOCALAPPDATA%\Programs\Nimwing`, the Start Menu shortcut, and the user `PATH` entry. Your projects in `%USERPROFILE%\PROYECTOS\Nimwing Studio` and Windows Credential Manager entries are preserved.
@@ -117,16 +119,16 @@ These steps cover systems migrated from SkyDive 2.2.0 using the local migration 
 ## 7. Building the MSI from source
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\clients\windows\packaging\build-msi.ps1 -Version 4.0.0 -VerifyExtract
+powershell -ExecutionPolicy Bypass -File .\clients\windows\packaging\build-msi.ps1 -Version 4.1.0 -VerifyExtract
 ```
 
-This builds `dist\Nimwing-4.0.0-x64.msi`, writes `dist\SHA256SUMS.txt`, checks the staged tree for build-machine or personal paths and verifies an administrative extraction with `nimwing doctor`. The MSI is unsigned. The script does not publish it.
+This builds `dist\Nimwing-4.1.0-x64.msi`, writes `dist\SHA256SUMS.txt`, checks the staged tree for build-machine or personal paths and verifies an administrative extraction with `nimwing doctor`. The MSI is unsigned. The script does not publish it.
 
 To package the Android companion alongside the MSI, install the [Android build prerequisites](../android/README.md) and run the following from the repository root.
 
 ```powershell
 python .\android\build.py
-powershell -ExecutionPolicy Bypass -File .\clients\windows\packaging\build-msi.ps1 -Version 4.0.0 -VerifyExtract -AndroidApk .\build\android\Nimwing-Controls.apk
+powershell -ExecutionPolicy Bypass -File .\clients\windows\packaging\build-msi.ps1 -Version 4.1.0 -VerifyExtract -AndroidApk .\build\android\Nimwing-Controls.apk
 ```
 
-This adds `dist\Nimwing-Controls-4.0.0.apk` to the distribution and checksum file. The APK uses a local development signing key. A different builder's key can require a manual uninstall of the older Android companion before installation.
+This adds `dist\Nimwing-Controls-4.1.0.apk` to the distribution and checksum file. The APK uses a local development signing key. A different builder's key can require a manual uninstall of the older Android companion before installation.

@@ -8,7 +8,9 @@ Type what you want. Watch your AI work. Take control whenever you need to.
 
 **Desktop Automation · AI Agents · Voice · Software Creation**
 
-**New in 4.0.0** · Choose Windows, Android or iPhone in your IDE. [Set up a phone](docs/mobile.md) to preview its screen and approve actions from Windows. Phone support is experimental and awaits physical device testing.
+**4.1.0 Windows candidate** · Ask your IDE to draw a cat in Paint and describe it in a fresh Notepad tab. [Review one plan](docs/windows-tasks.md), then watch the pointer draw each stroke. Live testing across all five IDEs is still pending. Keep your working installation until [verification](docs/nimwing-verification.md) is complete.
+
+Choose Windows, Android or iPhone in your IDE. [Set up a phone](docs/mobile.md) to preview its screen and approve actions from Windows. Phone support is experimental and awaits physical device testing.
 
 ---
 
@@ -22,7 +24,7 @@ Type what you want. Watch your AI work. Take control whenever you need to.
 
 <p align="center">
   <img src="https://img.shields.io/badge/Windows-10%20%2F%2011%20x64-316BFF?style=flat-square" alt="Windows 10 / 11 x64">
-  <img src="https://img.shields.io/badge/version-4.0.0-805CFF?style=flat-square" alt="Version 4.0.0">
+  <img src="https://img.shields.io/badge/version-4.1.0-805CFF?style=flat-square" alt="Version 4.1.0">
   <img src="https://img.shields.io/badge/MCP%20Tools-15-090C14?style=flat-square" alt="15 MCP Tools">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-19B88B?style=flat-square" alt="MIT License"></a>
 </p>
@@ -105,21 +107,23 @@ One IDE owns the active control session at a time through a named Windows kernel
 
 ### Standalone Windows x64 MSI
 
-1. Build or obtain `Nimwing-4.0.0-x64.msi` and verify its checksum against `SHA256SUMS.txt`.
+Use a disposable Windows profile for the 4.1.0 candidate. [Try the extracted runtime](docs/windows-tasks.md#test-an-isolated-candidate) to keep your current IDE registrations in place.
+
+1. Build or obtain `Nimwing-4.1.0-x64.msi` and verify its checksum against `SHA256SUMS.txt`.
    ```powershell
-   Get-FileHash .\dist\Nimwing-4.0.0-x64.msi -Algorithm SHA256
+   Get-FileHash .\dist\Nimwing-4.1.0-x64.msi -Algorithm SHA256
    Get-Content .\dist\SHA256SUMS.txt
    ```
 2. Install for your Windows user account. The MSI includes the runtime and needs no administrator rights.
    ```powershell
-   msiexec /i .\dist\Nimwing-4.0.0-x64.msi
+   msiexec /i .\dist\Nimwing-4.1.0-x64.msi
    ```
 3. In a new PowerShell window, verify the installation and register your installed AI clients.
    ```powershell
    nimwing doctor
    nimwing register-clients --apply --verify
    ```
-4. Reload your IDE and confirm **15 `nimwing_*` tools** and version **4.0.0**.
+4. Reload your IDE and confirm **15 `nimwing_*` tools** and version **4.1.0**.
 
 See [docs/installation.md](docs/installation.md) for silent install, upgrade, uninstall, optional REA setup, and reversible rollback commands.
 

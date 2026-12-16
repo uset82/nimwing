@@ -31,9 +31,9 @@ def five_clients_with_skydive(tmp_path, monkeypatch):
     originals = {
         ".codex/config.toml": (
             f'# preserve\r\n[mcp_servers.rea]\r\ncommand = "other"\r\n\r\n'
-            f'[mcp_servers.skydive]\r\ncommand = {json.dumps(old_py)}\r\n'
+            f"[mcp_servers.skydive]\r\ncommand = {json.dumps(old_py)}\r\n"
             f'args = ["-I", "-m", "freefall.skydive", "mcp"]\r\n'
-            f'startup_timeout_sec = 30\r\ntool_timeout_sec = 180\r\n'
+            f"startup_timeout_sec = 30\r\ntool_timeout_sec = 180\r\n"
         ).encode("utf-8"),
         ".claude.json": (
             f'{{"preserve":1234,"mcpServers":{{"rea":{{"command":"other"}},"skydive":{old_json}}}}}'
@@ -115,12 +115,12 @@ def test_migrates_all_five_clients_without_duplicates_and_rolls_back(five_client
         assert path.read_bytes() == original
 
 
-def test_probe_requires_15_nimwing_tools_and_4_0_0():
+def test_probe_requires_15_nimwing_tools_and_4_1_0():
     assert len(clients.TOOLS) == 15
-    assert clients._validate_probe(clients.TOOLS, {"version": "4.0.0"}) == 15
+    assert clients._validate_probe(clients.TOOLS, {"version": "4.1.0"}) == 15
     with pytest.raises(clients.SetupError, match="nimwing_voice"):
-        clients._validate_probe(clients.TOOLS - {"nimwing_voice"}, {"version": "4.0.0"})
-    with pytest.raises(clients.SetupError, match="4.0.0"):
+        clients._validate_probe(clients.TOOLS - {"nimwing_voice"}, {"version": "4.1.0"})
+    with pytest.raises(clients.SetupError, match="4.1.0"):
         clients._validate_probe(clients.TOOLS, {"version": "2.2.0"})
 
 

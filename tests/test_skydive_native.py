@@ -174,6 +174,21 @@ def test_interrupted_drag_releases_button(desktop):
     assert desktop.api.sent == [("mouse", 0, 0xC001), ("mouse", 0, 2), ("mouse", 0, 0xC001), ("mouse", 0, 4)]
 
 
+def test_task_stroke_stops_on_takeover_and_checks_window_bounds(desktop):
+    bounds = (0, 0, 100, 100)
+    desktop.api.foreground_pid = lambda: WINDOW["pid"]
+    desktop.api.window_bounds = lambda hwnd: bounds
+    stroke = dict(CLICK, op="stroke", _bounds=bounds, points=[[-1920, 100], [-1910, 104], [-1900, 115]])
+    with pytest.raises(RuntimeError, match="canceled"):
+        desktop.send(stroke, lambda: len(desktop.api.sent) == 3)
+    assert [e[-1] for e in desktop.api.sent] == [0xC001, 2, 0xC001, 4]
+    desktop.api.sent.clear()
+    desktop.api.window_bounds = lambda hwnd: (1, 2, 101, 102)
+    with pytest.raises(RuntimeError, match="moved"):
+        desktop.send(stroke, lambda: False)
+    assert desktop.api.sent == []
+
+
 def test_cancel_before_dispatch_and_held_modifiers(desktop):
     with pytest.raises(RuntimeError):
         desktop.send(CLICK, lambda: True)

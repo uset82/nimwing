@@ -11,6 +11,7 @@ from ctypes import wintypes as w
 from pathlib import PureWindowsPath
 import os
 import threading
+import time
 
 import mss
 from PIL import Image
@@ -322,6 +323,12 @@ def window(point=None, *, require_focus=False):
     return target, leaf, control
 
 
+def window_bounds(hwnd):
+    import win32gui
+
+    return win32gui.GetWindowRect(hwnd)
+
+
 def cursor():
     p = w.POINT()
     if not _u.GetCursorPos(c.byref(p)):
@@ -435,6 +442,8 @@ class Watch:
             if code == 0:
                 try:
                     event = _KeyEvent.from_address(ptr)
+                    if hasattr(self.listener, "event_ns"):
+                        self.listener.event_ns = None
                     if self.listener.key(event.vk, bool(event.flags & 0x80), bool(event.flags & 0x10), event.tag):
                         return 1
                 except Exception:
@@ -446,7 +455,12 @@ class Watch:
             if code == 0:
                 try:
                     event = Mouse.from_address(ptr)
+                    if hasattr(self.listener, "event_ns") and not event.flags & 1:
+                        age = (c.windll.kernel32.GetTickCount() - event.time) & 0xFFFFFFFF
+                        self.listener.event_ns = time.monotonic_ns() - min(age, 60_000) * 1_000_000
                     self.listener.mouse(bool(event.flags & 1), event.tag, msg, (event.x, event.y))
+                    if hasattr(self.listener, "event_ns"):
+                        self.listener.event_ns = None
                 except Exception:
                     self.listener.stop()
             return _u.CallNextHookEx(None, code, msg, ptr)

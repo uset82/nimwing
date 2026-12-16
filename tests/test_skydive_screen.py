@@ -162,6 +162,9 @@ def test_pause_between_plan_and_click(d):
         assert len(s.native.sends) == 1
         dup = await d.act(v["observation"], "click 200 150", operation_id="after")
         assert dup["duplicate"] and len(s.native.sends) == 1
+        with pytest.raises(ValueError, match="Operation ID"):
+            await d.act(v["observation"], "click 201 150", operation_id="after")
+        assert len(s.native.sends) == 1
         await d.stop()
         assert s.native.closed and s.bar.closed
 

@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import base64
 from dataclasses import dataclass
+import hashlib
 import io
 import re
 import secrets
@@ -122,6 +123,7 @@ class Screen:
         self.watch = None
         self.pending = None
         self.results = {}
+        self.requests = {}
         self.latest = None
         self.last_seen = time.monotonic()
         self.focus_display = None
@@ -216,6 +218,7 @@ class Screen:
         if self.pending and not self.pending.done():
             self._update("paused", "Canceling the last action · Try Resume again")
             return
+        self.pending = None
         self.last_seen = time.monotonic()
         self.view = None
         self.stamp = None
@@ -367,7 +370,8 @@ class Screen:
                             if display["id"] == self.focus_display:
                                 sample = frame.resize((160, 90)).convert("L")
                                 if self.stamp is None:
-                                    if not self.pending or self.pending.done():
+                                    # A late first frame must never erase a marker just shown by an action.
+                                    if self.pending is None:
                                         self._update(self.state, "Observing · " + self.focus_display)
                                 elif _difference(self.stamp, sample):
                                     self.changes += 1
@@ -610,7 +614,10 @@ class Screen:
         op_id = operation_id or observation
         if not re.fullmatch(r"[A-Za-z0-9_.-]{1,80}", op_id):
             raise ValueError("Invalid operation ID.")
+        request = hashlib.sha256(repr((observation, line)).encode()).digest()
         if op_id in self.results:
+            if self.requests[op_id] != request:
+                raise ValueError("Operation ID already used for a different observation or action.")
             return {**self.results[op_id], "replayed": False, "duplicate": True}
         if self.pending and not self.pending.done():
             raise RuntimeError("One action at a time. Check nimwing_status.")
@@ -624,6 +631,7 @@ class Screen:
         self.latest = op_id
         result = {"operation_id": op_id, "state": "pending", "simulated": False}
         self.results[op_id] = result
+        self.requests[op_id] = request
         self.pending = asyncio.create_task(self._perform(v, line, result))
         if not defer:
             await asyncio.shield(self.pending)

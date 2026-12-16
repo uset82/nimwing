@@ -1,4 +1,4 @@
-# Build from this checkout and install Nimwing 4.0.0 for the current Windows user.
+# Build from this checkout and install Nimwing 4.1.0 for the current Windows user.
 [CmdletBinding()]
 param(
     [switch] $RegisterClients,
@@ -12,7 +12,7 @@ $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $install = Join-Path $env:LOCALAPPDATA 'Programs\Nimwing'
 if ($StageOnly) {
     if ($RegisterClients) { throw 'A staged build cannot register IDEs.' }
-    $install = Join-Path $env:LOCALAPPDATA 'Programs\Nimwing-Releases\4.0.0'
+    $install = Join-Path $env:LOCALAPPDATA 'Programs\Nimwing-Releases\4.1.0'
 }
 $py = Join-Path $install 'Scripts\python.exe'
 $pyw = Join-Path $install 'Scripts\pythonw.exe'

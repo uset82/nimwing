@@ -25,6 +25,9 @@ from PIL import Image, ImageDraw, ImageFont
 from . import brand
 
 _STATES = {
+    "running": ("Running", "#3BE0B0"),
+    "waiting": ("Waiting", "#F5B84B"),
+    "done": ("Done", "#3BE0B0"),
     "preview": ("Preview", "#78A8FF"),
     "active": ("Active", "#3BE0B0"),
     "review": ("Review", "#F5B84B"),
@@ -71,6 +74,8 @@ class Overlay:
         self._last = 0.0
         self._acks = {}
         self._seq = 0
+        self.on_user_stop = None
+        self.presented = 0
 
     def contains(self, x: int, y: int) -> bool:
         return _inside(self.rect, x, y)
@@ -93,12 +98,21 @@ class Overlay:
             self.close()
             raise RuntimeError("Could not display the Nimwing controls. Session canceled.")
 
-    def update(self, state: str, detail: str = "", point: tuple[int, int] | None = None, clicked: bool = False) -> None:
+    def update(
+        self,
+        state: str,
+        detail: str = "",
+        point: tuple[int, int] | None = None,
+        clicked: bool = False,
+        *,
+        task_update=False,
+        path=None,
+    ):
         if state not in _STATES:
             raise ValueError("Unknown Nimwing state.")
         if self._closed.is_set() or not self.proc:
             raise RuntimeError("The Nimwing controls are unavailable.")
-        review = state == "review" or "F8" in detail
+        review = task_update or state == "review" or "F8" in detail
         if review and (not detail or not detail.isprintable() or len(detail) > 180):
             raise ValueError("Use a short, printable single-line review.")
         with self._lock:
@@ -114,10 +128,13 @@ class Overlay:
                     point=point,
                     clicked=clicked,
                     ack=seq if review else 0,
+                    **({"path": path or []} if task_update else {}),
                 )
             )
             if review and (not ack.wait(2) or self._closed.is_set()):
                 raise RuntimeError("Nimwing could not display the full review. Action canceled.")
+            if task_update:
+                return self.presented
         except queue.Full:
             self._finish(True)
             raise RuntimeError("Nimwing controls stopped responding.") from None
@@ -142,7 +159,10 @@ class Overlay:
                     elif event == "ack":
                         with self._lock:
                             if ack := self._acks.get(msg["seq"]):
+                                self.presented = msg.get("presented", 0)
                                 ack.set()
+                    elif event == "user_stop" and self.on_user_stop:
+                        self.on_user_stop()
                     elif event == "pause":
                         self.pause()
                     elif event == "resume":
@@ -280,6 +300,7 @@ def _bar(scale, client, task, state, detail, dock_top):
     return image.resize(size, Image.Resampling.LANCZOS), boxes
 
 
+@lru_cache(maxsize=16)
 def _marker(scale, clicked):
     image = Image.new("RGBA", (136, 136))
     art = ImageDraw.Draw(image)
@@ -313,6 +334,7 @@ class _Windows:
         self.down = self.boxes = self.bar = self.mark = None
         self.last_rect = None
         self.from_pause = self.hide_at = 0.0
+        self.track = None
         u = C.WinDLL("user32", use_last_error=True)
         g = C.WinDLL("gdi32", use_last_error=True)
         h, i, d, ptr, text = W.HANDLE, C.c_int, W.DWORD, C.c_void_p, W.LPCWSTR
@@ -323,6 +345,7 @@ class _Windows:
         self._position = _api(u, "SetWindowPos", i, h, h, i, i, i, i, W.UINT)
         self._visible = _api(u, "IsWindowVisible", i, h)
         self._window_at = _api(u, "WindowFromPoint", h, W.POINT)
+        self._cursor = _api(u, "GetCursorPos", i, C.POINTER(W.POINT))
         self._hide = _api(u, "ShowWindow", i, h, i)
         self._destroy = _api(u, "DestroyWindow", i, h)
         self._source = _api(u, "GetCurrentInputMessageSource", i, ptr)
@@ -448,6 +471,7 @@ class _Windows:
             if self.down == "resume" and time.monotonic() - self.from_pause <= 0.35:
                 self.down = None
             if self.down == "stop":
+                _write(sys.stdout.buffer, event="user_stop")
                 self.done = True
             return
         first, self.down = self.down, None
@@ -480,7 +504,7 @@ class _Windows:
             self.done = True
             return 0
 
-    def update(self, state, detail, point, clicked, ack=0):
+    def update(self, state, detail, point, clicked, ack=0, path=None):
         if state != self.state:
             self.down = None
             if state == "paused":
@@ -488,6 +512,19 @@ class _Windows:
         if state != self.state or self.detail != detail or self.dirty:
             self.state, self.detail = state, detail
             self._draw()
+        self.track = None
+        if path:
+            xs, ys = zip(*path)
+            rect = (min(xs), min(ys), max(xs), max(ys))
+            for _ in range(2):
+                left, top, right, bottom = self.last_rect
+                if right <= rect[0] or left > rect[2] or bottom <= rect[1] or top > rect[3]:
+                    break
+                self.at_top = not self.at_top
+                self._draw()
+            else:
+                raise RuntimeError("The gesture would cross the controls.")
+            self.track = (rect, point)
         if point and state not in ("paused", "stopped") and not _inside(self.last_rect, *point):
             x, y = point
             image = _marker(self._scale(x, y), clicked)
@@ -499,7 +536,20 @@ class _Windows:
         if ack:
             if self._flush() < 0 or not self._available() or (point and _inside(self.last_rect, *point)):
                 raise RuntimeError("Nimwing review is not visible.")
-            _write(sys.stdout.buffer, event="ack", seq=ack)
+            _write(sys.stdout.buffer, event="ack", seq=ack, presented=time.monotonic_ns())
+
+    def _track(self):
+        if not self.track:
+            return
+        rect, last = self.track
+        pt = W.POINT()
+        if not self._cursor(C.byref(pt)):
+            raise RuntimeError("Pointer unavailable.")
+        x, y = pt.x, pt.y
+        if (x, y) != last and rect[0] <= x <= rect[2] and rect[1] <= y <= rect[3]:
+            mark = _marker(self._scale(x, y), False)
+            self._surface(self.mark, x - mark.width // 2, y - mark.height // 2, mark)
+            self.track = rect, (x, y)
 
     def run(self, updates):
         pulse = 0
@@ -513,6 +563,7 @@ class _Windows:
                     break
                 if self.dirty:
                     self._draw()
+                self._track()
                 now = time.monotonic()
                 if now - last > _LIMIT or not self._visible(self.bar):
                     break

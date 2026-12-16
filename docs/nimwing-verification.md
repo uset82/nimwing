@@ -1,5 +1,41 @@
 # Nimwing verification report
 
+## 4.1.0 Windows x64 candidate
+
+**Release blocked.** Checked on December 16, 2026. The working Nimwing 3.0.0 installation and primary IDE registrations are unchanged. No build was installed over the working version or published. This candidate uses the existing native worker binaries and updated Python controller. Mobile components are unchanged.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| `dist/Nimwing-4.1.0-x64.msi` (unsigned) | `a9fca25260f77be9d2e7b3f97436b4175ccf70bb9742158260d99eab04698fb8` |
+
+### Attended pilot
+
+One pre-packaging development run through a standalone MCP client on Windows build 22621 received local approval. Nimwing opened Paint and verified all 15 strokes of the cat, reaching step 16 of 18 in **8.59 seconds** from approval. The first presentation acknowledgment was **64.19 ms** after approval. The longest measured gap between a verified step and the next ready action was **63.18 ms**. These values come from [the recorded monotonic events](verification/nimwing-4.1-pilot.json). They are specific to this partial run. Physical mouse takeover and independent visual timing were unmeasured.
+
+Notepad showed an existing document and the controller could not confirm the intended foreground editor. It paused at the opening step, then the controller ended with an interrupted status. The exact cause of the interruption is unconfirmed. No note was typed or saved. The checkpoint reported step 16 verified and 17 pending. Recovery loaded that progress and ended without a new approval or input.
+
+The candidate adds a foreground activation request and a verified New tab path when Windows restores a document. Automated tests cover rejection of the old editor, a single New tab click and the blank editor requirement. The revised behavior needs an attended retest. The controller will refuse ambiguous results. Never count this run as a completed two-app benchmark.
+
+### Packaging and client checks
+
+The staged runtime and administrative MSI extraction passed source comparison, dependency imports, doctor, 15-tool MCP discovery, Windows plan preview and phone routing checks. A harmless helper survived normal and abrupt requester exits in Windows tests. The test client's restricted child-process policy prevented an initial independent launch. Running a separate one-task host allowed the attended pilot. Client-specific process-tree termination and crash recovery still need live verification.
+
+| IDE | Disposable registration and stdio preview | Live scenarios | Feedback, gap and takeover limits |
+| --- | --- | --- | --- |
+| Antigravity | Passed for primary, IDE and legacy profiles | Blocked | Unverified |
+| Codex | Passed | Blocked | Unverified |
+| WorkBuddy AI | Passed | Blocked | Unverified |
+| Claude Code | Passed | Blocked | Unverified |
+| DeepSeek Harness | Passed | Blocked | Unverified |
+
+The disposable profile check restored all seven files byte for byte. It launched the candidate's stdio server directly. No live client was reconfigured, and a disposable per-user MSI install and uninstall drill remains outstanding.
+
+The complete automated Windows run finished with **2,118 passed, 89 skipped and zero failures**. The first run could not find `sh` for five inherited installer tests. Adding Git's shell to that test process's PATH resolved all five and the complete rerun passed. The staged runtime also instantiated Windows UI Automation, started and closed the dormant input helper and round-tripped a temporary DPAPI-protected checkpoint. Ruff, dependency pins, workflow checks, the repository leak scan and SHA-256 verification passed.
+
+### Remaining acceptance work
+
+Run [the attended test matrix](windows-tasks.md#release-checks) in each IDE. Verify both cold and warm starts, scaling, window movement, tab changes, the restored-document case, interruptions, lost controls, disconnection, ownership, crash recovery, protected prompts and rollback. Every applicable measurement must meet its strict limit. The blank evidence file correctly produces a blocked result. A synthetic test, registration check or partial pilot cannot establish release readiness.
+
 ## 4.0.0 Windows x64 and experimental phone connections
 
 Checked locally on Windows x64 on December 16, 2026. **Physical device acceptance is still open.** The installed 3.0.0 runtime and IDE registrations stayed in place. This build was extracted for testing. It was never installed over 3.0.0 or published.

@@ -307,4 +307,4 @@ jobs:
           rustup default "$RUST_TOOLCHAIN"
       - name: Verify desktop, phone adapters and stdio MCP from the staged and extracted MSI
         shell: pwsh
-        run: clients/windows/packaging/build-msi.ps1 -Version 4.0.0 -VerifyExtract
+        run: clients/windows/packaging/build-msi.ps1 -Version 4.1.0 -VerifyExtract
