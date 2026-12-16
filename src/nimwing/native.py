@@ -59,11 +59,12 @@ def _absolute(pixel, origin, size):
 class _Listener:
     """Classify takeover locally. No transcript, event stream or key history."""
 
-    def __init__(self, on_pause, on_stop, on_approve):
+    def __init__(self, on_pause, on_stop, on_approve, *, should_pause=None):
         self.tag = secrets.randbits(31) or 1
         self.generation = 0
         self.stopped = False
         self.on_pause, self.on_stop, self.on_approve = on_pause, on_stop, on_approve
+        self.should_pause = should_pause
         self._esc_down = self._f8_down = self._swallowed = False
         self._last_escape = float("-inf")
 
@@ -72,14 +73,15 @@ class _Listener:
             self.stopped = True
             self.on_stop()
 
-    def _pause(self):
+    def _pause(self, kind="other", msg=None, point=None, vk=None):
         if not self.stopped:
             self.generation += 1
-            self.on_pause()
+            if self.should_pause is None or self.should_pause(kind, msg, point, vk):
+                self.on_pause()
 
-    def mouse(self, injected, tag):
+    def mouse(self, injected, tag, msg=None, point=None):
         if not (injected and tag == self.tag):
-            self._pause()
+            self._pause("mouse", msg, point, None)
 
     def key(self, vk, up, injected, tag):
         if (injected and tag == self.tag) or self.stopped:
@@ -102,11 +104,13 @@ class _Listener:
                 self._last_escape = now
             self._esc_down = not up
         if not up:
-            self._pause()
+            self._pause("key", None, None, vk)
         return False
 
 
 class WindowsDesktop:
+    supports_pause_filter = True
+
     def __init__(self):
         self.api = _platform()
         self._watch = None
@@ -114,13 +118,30 @@ class WindowsDesktop:
         self._sending = threading.Lock()
 
     def watch(
-        self, on_pause: Callable[[], None], on_stop: Callable[[], None], on_approve: Callable[[], bool] | None = None
+        self,
+        on_pause: Callable[[], None],
+        on_stop: Callable[[], None],
+        on_approve: Callable[[], bool] | None = None,
+        *,
+        should_pause: Callable[[str, int | None, tuple[int, int] | None, int | None], bool] | None = None,
     ):
         """Callbacks run on the local input thread and must return immediately."""
         if self._closed.is_set() or self._watch:
             raise RuntimeError("A new session is required.")
-        self._watch = self.api.Watch(_Listener(on_pause, on_stop, on_approve))
+        self._watch = self.api.Watch(_Listener(on_pause, on_stop, on_approve, should_pause=should_pause))
         self._watch.start()
+
+    def client_pids(self) -> frozenset[int]:
+        fn = getattr(self.api, "client_pids", None)
+        return fn() if fn else frozenset()
+
+    def foreground_pid(self) -> int:
+        fn = getattr(self.api, "foreground_pid", None)
+        return fn() if fn else 0
+
+    def window_pid(self, x: int, y: int) -> int:
+        fn = getattr(self.api, "window_pid", None)
+        return fn(x, y) if fn else 0
 
     def _active(self):
         if self._closed.is_set() or (self._watch and (not self._watch.alive() or self._watch.listener.stopped)):

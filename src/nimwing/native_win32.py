@@ -62,6 +62,38 @@ class _Gui(c.Structure):
     ]
 
 
+class _ProcessEntry(c.Structure):
+    _fields_ = [
+        ("size", w.DWORD),
+        ("usage", w.DWORD),
+        ("pid", w.DWORD),
+        ("heap_id", c.c_size_t),
+        ("module_id", w.DWORD),
+        ("threads", w.DWORD),
+        ("parent_pid", w.DWORD),
+        ("priority", w.LONG),
+        ("flags", w.DWORD),
+        ("exe", w.WCHAR * 260),
+    ]
+
+
+_ANCESTOR_STOP_EXES = frozenset(
+    {
+        "explorer.exe",
+        "sihost.exe",
+        "svchost.exe",
+        "services.exe",
+        "wininit.exe",
+        "winlogon.exe",
+        "csrss.exe",
+        "smss.exe",
+        "system",
+        "runtimebroker.exe",
+        "applicationframehost.exe",
+    }
+)
+
+
 _u = c.WinDLL("user32", use_last_error=True)
 _k = c.WinDLL("kernel32", use_last_error=True)
 _s = c.WinDLL("shcore", use_last_error=True)
@@ -101,6 +133,9 @@ _bind(_k, "GetModuleHandleW", w.HMODULE, w.LPCWSTR)
 _bind(_k, "OpenProcess", w.HANDLE, w.DWORD, w.BOOL, w.DWORD)
 _bind(_k, "QueryFullProcessImageNameW", w.BOOL, w.HANDLE, w.DWORD, w.LPWSTR, w.LPDWORD)
 _bind(_k, "CloseHandle", w.BOOL, w.HANDLE)
+_bind(_k, "CreateToolhelp32Snapshot", w.HANDLE, w.DWORD, w.DWORD)
+_bind(_k, "Process32FirstW", w.BOOL, w.HANDLE, c.POINTER(_ProcessEntry))
+_bind(_k, "Process32NextW", w.BOOL, w.HANDLE, c.POINTER(_ProcessEntry))
 _bind(_a, "OpenProcessToken", w.BOOL, w.HANDLE, w.DWORD, w.PHANDLE)
 _bind(_a, "GetTokenInformation", w.BOOL, w.HANDLE, c.c_int, w.LPVOID, w.DWORD, w.LPDWORD)
 _bind(_u, "GetCursorPos", w.BOOL, w.LPPOINT)
@@ -294,6 +329,62 @@ def cursor():
     return p.x, p.y
 
 
+def client_pids() -> frozenset[int]:
+    """Return ancestor PIDs of this MCP process up to the Windows shell boundary."""
+    invalid = c.c_void_p(-1).value
+    snap = _k.CreateToolhelp32Snapshot(0x2, 0)  # TH32CS_SNAPPROCESS
+    if not snap or snap == invalid:
+        return frozenset()
+    table: dict[int, tuple[int, str]] = {}
+    try:
+        entry = _ProcessEntry(size=c.sizeof(_ProcessEntry))
+        if _k.Process32FirstW(snap, c.byref(entry)):
+            while True:
+                table[entry.pid] = (entry.parent_pid, entry.exe.casefold())
+                if not _k.Process32NextW(snap, c.byref(entry)):
+                    break
+    finally:
+        _k.CloseHandle(snap)
+    found: set[int] = set()
+    cur = os.getpid()
+    seen = {cur}
+    for _ in range(12):
+        info = table.get(cur)
+        if not info:
+            break
+        parent, _ = info
+        if not parent or parent in seen:
+            break
+        seen.add(parent)
+        pinfo = table.get(parent)
+        if not pinfo or pinfo[1] in _ANCESTOR_STOP_EXES:
+            break
+        found.add(parent)
+        cur = parent
+    return frozenset(found)
+
+
+def foreground_pid() -> int:
+    hwnd = _u.GetForegroundWindow()
+    if not hwnd:
+        return 0
+    pid = w.DWORD()
+    if not _u.GetWindowThreadProcessId(hwnd, c.byref(pid)):
+        return 0
+    return int(pid.value)
+
+
+def window_pid(x: int, y: int) -> int:
+    leaf = _u.WindowFromPoint(w.POINT(x, y))
+    if not leaf:
+        return 0
+    top = _u.GetAncestor(leaf, 2) or leaf
+    pid = w.DWORD()
+    if not _u.GetWindowThreadProcessId(top, c.byref(pid)):
+        return 0
+    return int(pid.value)
+
+
 def virtual_bounds():
     return tuple(_u.GetSystemMetrics(i) for i in range(76, 80))
 
@@ -355,7 +446,7 @@ class Watch:
             if code == 0:
                 try:
                     event = Mouse.from_address(ptr)
-                    self.listener.mouse(bool(event.flags & 1), event.tag)
+                    self.listener.mouse(bool(event.flags & 1), event.tag, msg, (event.x, event.y))
                 except Exception:
                     self.listener.stop()
             return _u.CallNextHookEx(None, code, msg, ptr)

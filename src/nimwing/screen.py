@@ -24,6 +24,13 @@ from freefall.safety.gate import SafetyGate
 IDLE_SECONDS = 300
 REVIEW_SECONDS = 35
 _WATCH_INTERVAL = 0.30
+_START_SETTLE_SECONDS = 1.5
+_RESUME_SETTLE_SECONDS = 2.0
+_IDLE_MOUSE_DEADZONE = 12
+_WM_MOUSEMOVE = 0x0200
+_MOUSE_BUTTON_DOWN = frozenset({0x0201, 0x0204, 0x0207, 0x020B})
+_MOUSE_BUTTON_UP = frozenset({0x0202, 0x0205, 0x0208, 0x020C})
+_VK_ESCAPE = 0x1B
 _NAV = {"tab", "up", "down", "left", "right", "home", "end", "pageup", "pagedown", "escape"}
 _KEYS = _NAV | {"return", "space", "backspace", "delete"}
 _OPS = {"click", "double", "drag", "type", "press", "scroll"}
@@ -127,6 +134,53 @@ class Screen:
         self.closed = False
         self.reason = ""
         self.sampling = asyncio.Lock()
+        self._client_pids: frozenset[int] = frozenset()
+        self._settle_until = 0.0
+        self._anchor: tuple[int, int] | None = None
+
+    def _busy(self) -> bool:
+        return bool(self.approval or (self.pending and not self.pending.done()))
+
+    def _should_pause(self, kind: str, msg: int | None, point: tuple[int, int] | None, vk: int | None) -> bool:
+        """Keep instant takeover during actions while avoiding self-pause after Allow/Resume or IDE chat typing."""
+        if self.stopped or self.cancel.is_set():
+            return False
+        if self._busy():
+            return True
+        if kind == "key":
+            if vk == _VK_ESCAPE:
+                return True
+            if self._client_pids:
+                try:
+                    if self.native.foreground_pid() in self._client_pids:
+                        return False
+                except Exception:
+                    pass
+            return True
+        if kind == "mouse":
+            if msg is None:
+                return True
+            if time.monotonic() < self._settle_until:
+                if msg == _WM_MOUSEMOVE or msg in _MOUSE_BUTTON_UP:
+                    if point is not None:
+                        self._anchor = point
+                    return False
+                if msg in _MOUSE_BUTTON_DOWN and point is not None and self._client_pids:
+                    try:
+                        if self.native.window_pid(*point) in self._client_pids:
+                            self._anchor = point
+                            return False
+                    except Exception:
+                        pass
+                return True
+            if msg == _WM_MOUSEMOVE and point is not None:
+                if self._anchor is None:
+                    self._anchor = point
+                    return False
+                if abs(point[0] - self._anchor[0]) + abs(point[1] - self._anchor[1]) < _IDLE_MOUSE_DEADZONE:
+                    return False
+            return True
+        return True
 
     def _alive(self, g):
         if self.stopped or self.cancel.is_set() or g != self.generation:
@@ -143,6 +197,8 @@ class Screen:
             self.cancel.set()
             self.generation += 1
             self.approval = None
+            self._settle_until = 0.0
+            self._anchor = None
         self._post(self._paused)
 
     def _paused(self):
@@ -166,6 +222,8 @@ class Screen:
         with self.guard:
             if self.stopped:
                 return
+            self._settle_until = time.monotonic() + _RESUME_SETTLE_SECONDS
+            self._anchor = None
             self.generation += 1
             self.cancel = threading.Event()
         self._update("checking", "Checking the current screen")
@@ -259,7 +317,17 @@ class Screen:
             raise RuntimeError("Windows cannot exclude Nimwing controls from captures. Use app-only mode.")
         if self.stopped or self.native.displays() != self.displays:
             raise RuntimeError("Desktop changed. Connect again.")
-        self.native.watch(self.pause if drive else lambda: None, self.stop, self.approve)
+        if hasattr(self.native, "client_pids"):
+            try:
+                self._client_pids = self.native.client_pids()
+            except Exception:
+                self._client_pids = frozenset()
+        self._settle_until = time.monotonic() + _START_SETTLE_SECONDS
+        self._anchor = None
+        if drive and getattr(self.native, "supports_pause_filter", False):
+            self.native.watch(self.pause, self.stop, self.approve, should_pause=self._should_pause)
+        else:
+            self.native.watch(self.pause if drive else lambda: None, self.stop, self.approve)
         self.ready = True
         self.last_seen = time.monotonic()
         self._update(self.state, "Waiting for the IDE")
@@ -534,6 +602,7 @@ class Screen:
             result.update(ok=False, state="error", message="Windows could not verify the action.")
             self.stop("Desktop action failed.")
         finally:
+            self._anchor = None
             result["elapsed_ms"] = round((time.monotonic() - started) * 1000)
             self.last_seen = time.monotonic()
 
