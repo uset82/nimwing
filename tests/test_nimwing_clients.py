@@ -115,12 +115,12 @@ def test_migrates_all_five_clients_without_duplicates_and_rolls_back(five_client
         assert path.read_bytes() == original
 
 
-def test_probe_requires_15_nimwing_tools_and_4_1_0():
+def test_probe_requires_15_nimwing_tools_and_4_2_0():
     assert len(clients.TOOLS) == 15
-    assert clients._validate_probe(clients.TOOLS, {"version": "4.1.0"}) == 15
+    assert clients._validate_probe(clients.TOOLS, {"version": "4.2.0"}) == 15
     with pytest.raises(clients.SetupError, match="nimwing_voice"):
-        clients._validate_probe(clients.TOOLS - {"nimwing_voice"}, {"version": "4.1.0"})
-    with pytest.raises(clients.SetupError, match="4.1.0"):
+        clients._validate_probe(clients.TOOLS - {"nimwing_voice"}, {"version": "4.2.0"})
+    with pytest.raises(clients.SetupError, match="4.2.0"):
         clients._validate_probe(clients.TOOLS, {"version": "2.2.0"})
 
 
@@ -152,3 +152,32 @@ def test_probe_calls_nimwing_status(tmp_path, monkeypatch):
     monkeypatch.setattr(mcp, "ClientSession", mocked_client)
     assert asyncio.run(clients.probe(python)) == 15
     client.call_tool.assert_awaited_once_with("nimwing_status", {})
+
+
+def test_normalizes_dotdot_python_command_paths_in_place(five_clients_with_skydive, monkeypatch, tmp_path):
+    pytest.importorskip("yaml")
+    python, files = five_clients_with_skydive
+    dotdot = python.parent.parent.parent / "bin" / ".." / "runtime" / "python" / "python.exe"
+    # Pre-seed WorkBuddy, Codex, and DeepSeek with unnormalized bin\..\runtime paths
+    unnorm = str(dotdot)
+    (tmp_path / ".workbuddy-ai/mcp.json").write_text(
+        json.dumps(
+            {"mcpServers": {"nimwing": {"command": unnorm, "args": clients.ARGS, "env": {"MODE": "test"}}}}, indent=2
+        ),
+        encoding="utf-8",
+    )
+    (tmp_path / ".codex/config.toml").write_text(
+        f"[mcp_servers.nimwing]\ncommand = {json.dumps(unnorm)} # preserve\nargs = {json.dumps(clients.ARGS)}\ntool_timeout_sec = 49\n",
+        encoding="utf-8",
+    )
+    probe = AsyncMock(return_value=15)
+    monkeypatch.setattr(clients, "probe", probe)
+    assert clients.main(["--python", unnorm, "--apply", "--verify"]) == 0
+    probe.assert_awaited_once_with(python)
+    wb = json.loads((tmp_path / ".workbuddy-ai/mcp.json").read_text(encoding="utf-8"))
+    assert wb["mcpServers"]["nimwing"]["command"] == str(python)
+    assert wb["mcpServers"]["nimwing"]["env"] == {"MODE": "test"}
+    cx = tomllib.loads((tmp_path / ".codex/config.toml").read_text(encoding="utf-8"))
+    assert cx["mcp_servers"]["nimwing"]["command"] == str(python)
+    assert cx["mcp_servers"]["nimwing"]["tool_timeout_sec"] == 49
+    assert "# preserve" in (tmp_path / ".codex/config.toml").read_text(encoding="utf-8")

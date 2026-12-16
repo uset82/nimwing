@@ -62,6 +62,7 @@ class Metrics:
         self._events = []
         self._approval = self._presented = self._last = None
         self._current = self._next = self._verifying = self._ready = None
+        self._pause = self._phase = None
 
     def approved(self, at_ns: int) -> None:
         with self._lock:
@@ -90,9 +91,18 @@ class Metrics:
             elif self._current != step:
                 raise ValueError("No matching active step.")
             elif name == "ready":
-                if self._ready is not None or self._verifying is not None:
+                if self._ready is not None or self._verifying is not None or self._phase is not None:
                     raise ValueError("Step already dispatched or verifying.")
                 self._ready = at_ns
+            elif name in ("launch_attempt", "motion", "bound"):
+                # A resumed inspection may bind directly or first click New tab.
+                if name == "bound":
+                    allowed = self._phase in (None, "launch_attempt")
+                else:
+                    allowed = self._phase is None and self._ready is not None
+                if not allowed or self._verifying is not None:
+                    raise ValueError("Unexpected task phase.")
+                self._phase = name
             elif name == "verifying":
                 if self._verifying is not None:
                     raise ValueError("Verification already started.")
@@ -101,7 +111,7 @@ class Metrics:
                 self._next = step + 1 if name == "verified" else step
                 if name == "verified" and self._verifying is None:
                     raise ValueError("Missing verification.")
-                self._current = self._verifying = self._ready = None
+                self._current = self._verifying = self._ready = self._phase = None
             self._last = at_ns
             self._events.append((name, step, at_ns))
 
@@ -111,6 +121,17 @@ class Metrics:
     def ready(self, step: int, at_ns: int | None = None) -> None:
         """Target checks, journal and overlay are complete. Dispatch is next."""
         self._action("ready", step, at_ns)
+
+    def launch_attempt(self, step: int, at_ns: int | None = None) -> None:
+        """About to call Windows. Binding is separate proof of the result."""
+        self._action("launch_attempt", step, at_ns)
+
+    def bound(self, step: int, at_ns: int | None = None) -> None:
+        self._action("bound", step, at_ns)
+
+    def motion(self, step: int, at_ns: int) -> None:
+        """First actual stroke movement observed by the input helper."""
+        self._action("motion", step, _integer(at_ns))
 
     def verifying(self, step: int, at_ns: int | None = None) -> None:
         self._action("verifying", step, at_ns)
@@ -140,7 +161,20 @@ class Metrics:
 
     def paused(self, at_ns: int) -> None:
         with self._lock:
-            self._events.append(("paused", _integer(at_ns)))
+            self._pause = _integer(at_ns)
+            self._events.append(("paused", at_ns))
+
+    def resumed(self, step: int, at_ns: int | None = None) -> None:
+        with self._lock:
+            _integer(step, 1)
+            if self._pause is None or self._current is not None or self._next not in (None, step):
+                raise ValueError("Resume requires an idle, paused task.")
+            at_ns = _now(at_ns)
+            _interval(self._last, at_ns)
+            _interval(self._pause, at_ns)
+            self._pause = None
+            self._last = at_ns
+            self._events.append(("resumed", step, at_ns))
 
     def snapshot(self) -> dict:
         with self._lock:
@@ -150,6 +184,8 @@ class Metrics:
 
         latest = approval
         last_verified = first = verifying = None
+        first_motion = ready = launch = paused = None
+        inputs, launches, resumed = [], [], []
         steps = interruptions = 0
         verification, gaps, releases, pauses, takeovers = [], [], [], [], []
         waits = {key: [] for key in REASONS}
@@ -158,18 +194,32 @@ class Metrics:
             if latest is not None:
                 latest = max(latest, stamp)
             if name == "ready":
+                ready = stamp
                 if first is None:
                     first = stamp
                 if last_verified is not None:
                     gaps.append((last_verified, stamp))
                 last_verified = None
+            elif name == "motion" and first_motion is None:
+                first_motion = stamp
+            elif name == "launch_attempt":
+                launch, ready = stamp, None
+            elif name == "bound":
+                ready = None
+                if launch is not None:
+                    launches.append(stamp - launch)
+                    launch = None
             elif name == "verifying":
+                if ready is not None:
+                    inputs.append(stamp - ready)
                 verifying = stamp
             elif name in ("verified", "interrupted"):
+                ready = None
                 if verifying is not None:
                     verification.append(stamp - verifying)
                     verifying = None
                 if name == "verified":
+                    launch = None
                     steps += 1
                     last_verified = stamp
                 else:
@@ -179,7 +229,11 @@ class Metrics:
                 if args[1] is not None:
                     releases.append(args[1] - args[0])
             elif name == "paused":
+                paused = stamp
                 pauses.append(stamp)
+            elif name == "resumed":
+                resumed.append(stamp - paused)
+                paused = None
             elif name == "exclude":
                 waits[args[0]].append((args[1], args[2]))
 
@@ -206,6 +260,11 @@ class Metrics:
             "unverified": missing,
             "elapsed_ms": _ms(latest - approval) if approval is not None else None,
             "first_step_ms": _ms(first - approval) if first is not None else None,
+            "first_stroke_ns": first_motion,
+            "first_stroke_ms": _ms(first_motion - approval) if first_motion is not None else None,
+            "launch_ms": _ms(sum(launches)) if launches else None,
+            "input_ms": _ms(sum(inputs)) if inputs else None,
+            "pause_ms": _ms(sum(resumed)) if resumed else None,
             "wait_ms": {reason: _ms(sum(b - a for a, b in spans)) for reason, spans in waits.items()},
             "verification_ms": _ms(sum(verification)) if verification else None,
             "pause_visible_ms": _ms(max(pause_delays, default=None)),
@@ -230,6 +289,10 @@ def replay(snapshot: dict) -> dict:
         "presented": 2,
         "started": 3,
         "ready": 3,
+        "motion": 3,
+        "launch_attempt": 3,
+        "bound": 3,
+        "resumed": 3,
         "verifying": 3,
         "verified": 3,
         "interrupted": 3,

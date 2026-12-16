@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import hashlib
 from importlib import import_module, metadata
 import json
 from pathlib import Path
@@ -27,6 +28,9 @@ def check_runtime(version: str) -> None:
         "win32job",
         "nimwing.tasks.host",
         "nimwing.tasks.input",
+        "nimwing.tasks.tray",
+        "nimwing.tasks.supervisor",
+        "nimwing.tasks.prefetch",
     ):
         import_module(module)
     mobile = import_module("nimwing.mobile")
@@ -40,6 +44,9 @@ def check_runtime(version: str) -> None:
         relative = file.relative_to(source.parent)
         if (package.parent / relative).read_bytes() != file.read_bytes():
             raise ValueError(f"Stale Nimwing source in installer: {relative}")
+    helper = "nimwing_clients.py"
+    if (Path(__file__).resolve().parents[1] / helper).read_bytes() != (root / "scripts" / helper).read_bytes():
+        raise ValueError("The bundled client registration script differs from the build input.")
     for name in ("android", "companion", "airplay", "xcuitest", "preview", "policy", "session"):
         import_module(f"nimwing.mobile.{name}")
     doctor = subprocess.check_output([python, "-I", "-B", "-m", "nimwing", "doctor"], cwd=root, timeout=45)
@@ -74,13 +81,32 @@ def check_apk(path: Path) -> None:
     print(f"Verified APK contents for {path.name}")
 
 
+def check_extraction(root: Path, stage: Path) -> None:
+    """Compare the whole extracted tree, including compiled Python and native workers."""
+
+    def inventory(folder):
+        return {item.relative_to(folder) for item in folder.rglob("*") if item.is_file()}
+
+    files = inventory(stage)
+    if not files or files != inventory(root):
+        raise ValueError("Extracted MSI inventory differs from the staging directory.")
+    for relative in sorted(files):
+        with (stage / relative).open("rb") as source, (root / relative).open("rb") as extracted:
+            if hashlib.file_digest(source, "sha256").digest() != hashlib.file_digest(extracted, "sha256").digest():
+                raise ValueError(f"Extracted MSI file differs from staged input: {relative}")
+    print(f"All {len(files)} extracted files match the staged payload.")
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     target = parser.add_mutually_exclusive_group(required=True)
     target.add_argument("version", nargs="?")
     target.add_argument("--apk", type=Path)
+    parser.add_argument("--compare-stage", type=Path)
     args = parser.parse_args()
     if args.apk:
         check_apk(args.apk)
     else:
+        if args.compare_stage:
+            check_extraction(Path(sys.executable).resolve().parents[2], args.compare_stage.resolve(strict=True))
         check_runtime(args.version)

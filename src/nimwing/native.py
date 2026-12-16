@@ -41,6 +41,10 @@ _KEYS = {
 }
 
 
+class InputReleaseError(RuntimeError):
+    """Windows did not acknowledge a matching key-up or mouse-up event."""
+
+
 def _platform():
     if os.name != "nt":
         raise RuntimeError("Windows desktop access is available on Windows only.")
@@ -185,7 +189,7 @@ class WindowsDesktop:
     def control(self, x: int, y: int) -> dict:
         return self._window((x, y))[2]
 
-    def send(self, action: dict, cancelled: Callable[[], bool]):
+    def send(self, action: dict, cancelled: Callable[[], bool], *, on_motion: Callable[[int], None] | None = None):
         if not self._watch or not self._sending.acquire(blocking=False):
             raise RuntimeError("Desktop input is unavailable or already busy.")
         try:
@@ -205,7 +209,7 @@ class WindowsDesktop:
                 if op in ("type", "press"):
                     self._keyboard(action, listener.tag, check)
                 elif op in ("click", "double", "drag", "scroll", "stroke"):
-                    self._pointer(action, listener.tag, check)
+                    self._pointer(action, listener.tag, check, on_motion)
                 else:
                     raise ValueError("Unknown desktop operation.")
                 check()
@@ -227,7 +231,11 @@ class WindowsDesktop:
         target, focus, _ = self.api.window(None, require_focus=True)
         if a.get("_target", target) != target or a.get("_focus", focus) != focus:
             raise RuntimeError("The keyboard target changed. Observe again.")
-        for value, flags in events:
+        paced_keys = bool(a.get("_paced")) and a["op"] == "type"
+        for idx, (value, flags) in enumerate(events):
+            if paced_keys and idx > 0:
+                check()
+                time.sleep(0.0035)
             check()
             self._active()
             if self.api.window(None, require_focus=True)[:2] != (target, focus):
@@ -235,15 +243,25 @@ class WindowsDesktop:
             check()
             self.api.dispatch(tag, "key", value, flags)
             try:
+                if paced_keys:
+                    time.sleep(0.001)
                 check()
             finally:
-                self.api.dispatch(tag, "key", value, flags | _UP)
+                self._release(tag, "key", value, flags | _UP)
 
-    def _pointer(self, a, tag, check):
+    def _release(self, tag, kind, value, flags):
+        try:
+            self.api.dispatch(tag, kind, value, flags)
+        except (OSError, ValueError, RuntimeError) as exc:
+            raise InputReleaseError("Windows did not confirm input release.") from exc
+
+    def _pointer(self, a, tag, check, on_motion=None):
         op = a["op"]
         point = a["x"], a["y"]
         bounds = self.api.virtual_bounds()
         left, top, width, height = bounds
+        paced = op == "stroke" and os.environ.get("NIMWING_EXPERIMENTAL_PACING") == "1"
+        last_dispatch = 0
 
         def coords(p):
             return _absolute(p[0], left, width), _absolute(p[1], top, height)
@@ -256,6 +274,7 @@ class WindowsDesktop:
                 raise RuntimeError("The approved window moved. Observe again.")
 
         def move(p):
+            nonlocal last_dispatch
             check()
             self._active()
             x, y = coords(p)
@@ -263,6 +282,8 @@ class WindowsDesktop:
                 raise RuntimeError("Display layout changed. Observe again.")
             stable()
             check()
+            if paced:
+                last_dispatch = time.monotonic_ns()
             self.api.dispatch(tag, "mouse", 0, _MOUSE_MOVE, x, y)
             deadline = time.monotonic() + 0.05
             while True:
@@ -303,6 +324,8 @@ class WindowsDesktop:
             if op == "scroll":
                 self.api.dispatch(tag, "mouse", a["delta"], _WHEEL)
                 return
+            if paced:
+                last_dispatch = time.monotonic_ns()
             self.api.dispatch(tag, "mouse", 0, _LEFT_DOWN)
             try:
                 check()
@@ -313,11 +336,22 @@ class WindowsDesktop:
                         for i in range(1, count + 1):
                             check()
                             p = round(ax + (bx - ax) * i / count), round(ay + (by - ay) * i / count)
-                            time.sleep(0.005 if count > 6 else 0.009)
+                            delay_ns = 5_000_000 if count > 6 else 9_000_000
+                            if paced:
+                                # Charge dispatch and cursor confirmation against this interval.
+                                # Rebase on every move so a late frame never triggers a burst.
+                                delay_ns -= time.monotonic_ns() - last_dispatch
+                            if delay_ns > 0:
+                                time.sleep(delay_ns / 1_000_000_000)
                             check()
                             if self.api.foreground_pid() != target["pid"] or self.api.window(p)[0] != target:
                                 raise RuntimeError("Canvas moved during input.")
                             move(p)
+                            if on_motion is not None and p != point:
+                                # First confirmed displacement with the button held. A move
+                                # to the starting point or a rounded duplicate isn't a stroke.
+                                on_motion(time.monotonic_ns())
+                                on_motion = None
                 if op == "drag":
                     for i in range(1, 21):
                         p = tuple(round(v + (w - v) * i / 20) for v, w in zip(point, end))
@@ -327,7 +361,7 @@ class WindowsDesktop:
                         raise RuntimeError("Drag destination changed. Observe again.")
                     check()
             finally:
-                self.api.dispatch(tag, "mouse", 0, _LEFT_UP)
+                self._release(tag, "mouse", 0, _LEFT_UP)
 
     def close(self):
         if self._closed.is_set():

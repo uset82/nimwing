@@ -19,7 +19,7 @@
 
     <Icon Id="NimwingIcon" SourceFile="$(var.StageDir)\nimwing.ico" />
     <Property Id="ARPPRODUCTICON" Value="NimwingIcon" />
-    <Property Id="ARPHELPLINK" Value="https://github.com/walidboulanouar/freefall" />
+    <Property Id="ARPHELPLINK" Value="https://github.com/uset82/nimwing" />
     <Property Id="ARPNOREPAIR" Value="no" />
 
     <StandardDirectory Id="LocalAppDataFolder">
@@ -38,9 +38,27 @@
             Arguments="-I -m nimwing bar"
             WorkingDirectory="INSTALLFOLDER"
             Icon="NimwingIcon" />
+        <Shortcut
+            Id="NimwingTaskHostShortcut"
+            Name="Nimwing Task Host"
+            Description="Receive locally reviewed Windows tasks from your IDE"
+            Target="[INSTALLFOLDER]runtime\python\pythonw.exe"
+            Arguments="-I -m nimwing task-tray"
+            WorkingDirectory="INSTALLFOLDER"
+            Icon="NimwingIcon" />
         <RegistryValue Root="HKCU" Key="Software\Nimwing" Name="StartMenuShortcut" Type="integer" Value="1" KeyPath="yes" />
       </Component>
     </StandardDirectory>
+
+    <!-- Startup is user-controlled. A normal uninstall removes only our own
+         opted-in shortcut. Retain the preference during an in-place upgrade. -->
+    <CustomAction Id="RemoveOwnedTaskStartup" Directory="INSTALLFOLDER"
+        ExeCommand="&quot;[INSTALLFOLDER]runtime\python\pythonw.exe&quot; -I -B -c &quot;from nimwing.tasks.tray import remove_startup_shortcut; remove_startup_shortcut()&quot;"
+        Execute="immediate" Impersonate="yes" Return="ignore" />
+    <InstallExecuteSequence>
+      <Custom Action="RemoveOwnedTaskStartup" Before="RemoveFiles"
+          Condition="Installed AND REMOVE=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
+    </InstallExecuteSequence>
 
     <!-- Everything build-msi.ps1 staged: bin\, runtime\, share\, scripts\, nimwing.ico, LICENSE.txt -->
     <ComponentGroup Id="Staged" Directory="INSTALLFOLDER">

@@ -16,6 +16,26 @@ from .plan import parse_plan
 from .windows import Windows
 
 
+def _notify(event):
+    """Private, inherited tray pipe. No user input, IDE payloads or approval path."""
+    try:
+        print(event, flush=True)
+    except (OSError, ValueError):
+        # The tray may have exited. Approved work still has independent local controls.
+        pass
+
+
+def _stopping():
+    """The tray closes this pipe to withdraw an idle listener. It cannot stop an active task."""
+    import msvcrt
+    import win32pipe
+
+    try:
+        return bool(win32pipe.PeekNamedPipe(msvcrt.get_osfhandle(sys.stdin.fileno()), 0)[1])
+    except Exception:
+        return True
+
+
 def supervise(job):
     # A blocked UI Automation provider must not keep the task and input alive.
     while not job.terminated.wait(0.25):
@@ -24,21 +44,34 @@ def supervise(job):
             break
 
 
-def main(*, wait=False):
+def main(*, wait=False, timeout=120, supervised=False):
     from .. import native_win32
     import os
 
-    native_win32.prepare()
     if wait:
-        print("Nimwing is waiting up to two minutes for one IDE task. Review it locally before it starts.", flush=True)
-        req = ipc.wait_for_request()
+
+        def ready():
+            if supervised:
+                _notify("waiting")
+                return
+            print(
+                f"Nimwing is listening for one IDE task for up to {timeout} seconds. Review it locally before it starts.",
+                flush=True,
+            )
+
+        req = ipc.wait_for_request(timeout=timeout, on_ready=ready, cancelled=_stopping if supervised else None)
         if req is None:
+            if not supervised:
+                print("Task host expired without receiving a task.", flush=True)
             return
+        if supervised:
+            _notify("busy")
     else:
         raw = sys.stdin.buffer.read(ipc.LIMIT + 1)
         if len(raw) > ipc.LIMIT:
             return
         req = json.loads(raw)
+    native_win32.prepare()
     data = req["plan"]
     plan = parse_plan(data["plan"])
     task_id = data["task_id"]
@@ -52,6 +85,8 @@ def main(*, wait=False):
         job.bar = Overlay(client + " · " + task_id[:8], data["goal"], job.pause, job.resume, job.lost)
         job.bar.on_user_stop = job.stop
         job.input = InputHelper(job.pause, job.stop, job.metrics, job.lost)
+        if supervised:
+            job.input.on_started = lambda pid: _notify(f"input {pid}")
         with ipc.Server(req, job.command) as server:
             with native_win32.physical():
                 job.adapter = Windows(job.dispatch, job.cancelled)
@@ -66,6 +101,8 @@ def main(*, wait=False):
                 threading.Thread(target=watchdog, daemon=True).start()
                 try:
                     job.run(lambda: ask(plan, data["goal"], client, job.recovering, job.terminated.is_set, job.step))
+                    if supervised and job.input.released:
+                        _notify("released")
                     server.receipt(job.status())
                 finally:
                     finished.set()
@@ -74,4 +111,7 @@ def main(*, wait=False):
 
 
 if __name__ == "__main__":
-    main()
+    if sys.argv[1:] == ["--supervised"]:
+        main(wait=True, timeout=1800, supervised=True)
+    else:
+        main()

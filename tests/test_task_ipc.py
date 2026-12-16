@@ -1,6 +1,7 @@
 """Exercise the real Windows transport without opening apps, arming input or reading a screen."""
 
 import os
+from pathlib import Path
 import secrets
 import subprocess
 import sys
@@ -21,6 +22,63 @@ def test_packet_rejects_tampering_and_nonce_reuse():
     for nonce, data in [(b"two", pkt), (b"one", pkt[:-1])]:
         with pytest.raises(ipc.Busy):
             ipc._verify(key, nonce, data)
+
+
+@windows
+def test_host_discovery_ignores_missing_environment_and_reports_expiry(monkeypatch, tmp_path):
+    from win32com.shell import shell, shellcon
+
+    expected = Path(shell.SHGetFolderPath(0, shellcon.CSIDL_PROFILE, 0, 0)) / ".nimwing" / "Tasks"
+    monkeypatch.delenv("LOCALAPPDATA", raising=False)
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
+    assert ipc.folder() == expected
+    assert ipc._locator().parent == expected
+    monkeypatch.setattr(ipc, "folder", lambda: tmp_path)
+    path = ipc._locator().with_suffix(".waiting")
+    assert ipc.waiting_status() == {"ready": False, "state": "missing", "mode": "none", "supervisor_state": "inactive"}
+    path.write_bytes(b"invalid")
+    assert ipc.waiting_status()["state"] == "unreadable"
+    ipc.write(path, dict(pid=os.getpid()))
+    monkeypatch.setattr(ipc, "_same_runtime", lambda pid: False)
+    assert ipc.waiting_status()["state"] == "different_runtime"
+    with pytest.raises(ipc.Busy):
+        ipc.waiting_client()
+    monkeypatch.setattr(ipc, "_running", lambda pid: False)
+    assert ipc.waiting_status()["state"] == "expired"
+    assert ipc.wait_for_request(timeout=0.05) is None
+    assert not path.exists()
+
+
+def test_delayed_host_and_lost_ack_never_repeat_submission(monkeypatch):
+    from unittest.mock import Mock
+
+    channel = Mock(row={})
+
+    def submit(cmd, timeout):
+        channel.row["key"] = cmd["key"]
+        raise TimeoutError()
+
+    waiting = Mock()
+    monkeypatch.setattr(ipc, "_supervisor", lambda: ("inactive", None))
+    waiting.call.side_effect = submit
+    spawn = Mock(side_effect=ipc.SeparateHostRequired())
+    monkeypatch.setattr(ipc, "_spawn", spawn)
+    monkeypatch.setattr(ipc, "waiting_client", Mock(side_effect=[None, waiting]))
+    monkeypatch.setattr(ipc, "discover", lambda: channel)
+    assert ipc.launch({"test": True}) is channel
+    waiting.call.assert_called_once()
+    spawn.assert_called_once()
+
+
+def test_cancel_during_startup_never_submits(monkeypatch):
+    from unittest.mock import Mock
+
+    waiting = Mock()
+    monkeypatch.setattr(ipc, "_supervisor", lambda: ("inactive", None))
+    monkeypatch.setattr(ipc, "waiting_client", lambda: waiting)
+    with pytest.raises(RuntimeError, match="stopped before submission"):
+        ipc.launch({"test": True}, cancelled=lambda: True)
+    waiting.call.assert_not_called()
 
 
 @windows

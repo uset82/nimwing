@@ -11,9 +11,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Nimwing release version (e.g. 4.1.0)"
+        description: "Nimwing release version (e.g. 4.2.0)"
         required: true
-        default: "4.1.0"
+        default: "4.2.0"
 
 permissions:
   contents: read
@@ -60,6 +60,7 @@ jobs:
             $params["PythonSha256"] = $env:PY_SHA256
           }
           & clients/windows/packaging/build-msi.ps1 @params
+          & .\scripts\ci\check_task_installer.ps1 -Version $version
           New-Item -ItemType Directory -Force -Path out | Out-Null
           Copy-Item "dist/Nimwing-$version-x64.msi" out/
           Copy-Item "dist/SHA256SUMS.txt" out/

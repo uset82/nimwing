@@ -5,7 +5,7 @@
 .DESCRIPTION
   1. cargo build --locked --release of nimwing-worker and nimwing-fixture with path remapping.
   2. Verified standalone CPython (python-build-standalone "install_only" for x86_64-pc-windows-msvc).
-  3. Install Nimwing 4.1.0 with mobile adapters and exact Windows dependencies. Strip build paths.
+  3. Install Nimwing 4.2.0 with mobile adapters and exact Windows dependencies. Strip build paths.
   4. Bundle Nimwing icon, CLI launchers (nimwing.cmd + skydive.cmd compat), IDE migrator, and REA
      Reconstruct helpers (REA itself remains an optional add-on).
   5. WiX Toolset 5 (pinned) builds dist\Nimwing-<version>-x64.msi and dist\SHA256SUMS.txt.
@@ -14,7 +14,7 @@
   Builds locally only. Does not install, sign, upload, or publish externally.
 
 .EXAMPLE
-  powershell -ExecutionPolicy Bypass -File clients/windows/packaging/build-msi.ps1 -Version 4.1.0 -VerifyExtract
+  powershell -ExecutionPolicy Bypass -File clients/windows/packaging/build-msi.ps1 -Version 4.2.0 -VerifyExtract
 .EXAMPLE
   python android/build.py
   .\clients\windows\packaging\build-msi.ps1 -VerifyExtract -AndroidApk .\build\android\Nimwing-Controls.apk
@@ -24,7 +24,7 @@ param(
   [ValidatePattern('^[0-9a-fA-F]{64}$')]
   [string] $PythonSha256 = "92289fa6f7d1a60d0f2d16518af4e18061a6a2f9408876ff8b74a7c7e87c212b",
   [ValidatePattern('^\d+\.\d+\.\d+$')]
-  [string] $Version = "4.1.0",
+  [string] $Version = "4.2.0",
   [string] $WixVersion = "5.0.2",
   [string] $AndroidApk,
   [switch] $SkipBuild,
@@ -182,7 +182,7 @@ if ($VerifyExtract) {
   if ($proc.ExitCode -ne 0) { throw "msiexec /a failed with exit $($proc.ExitCode). See $LogFile" }
   $ExtractedPy = Get-ChildItem -Path $VerifyDir -Recurse -Filter "python.exe" | Select-Object -First 1
   if (-not $ExtractedPy) { throw "Extracted MSI did not contain python.exe" }
-  & $ExtractedPy.FullName -I -B $Check $Version
+  & $ExtractedPy.FullName -I -B $Check $Version --compare-stage $Stage
   if ($LASTEXITCODE -ne 0) { throw "Extracted MSI Nimwing check failed" }
   Remove-BuildDirectory $VerifyDir
 }

@@ -42,6 +42,32 @@ def job(tmp_path, monkeypatch):
     return create
 
 
+def test_checkpoint_compatibility_across_profile_change(job, monkeypatch, tmp_path):
+    legacy, shared = tmp_path / "old", tmp_path / "profile"
+    monkeypatch.setattr(journal, "folder", lambda: shared)
+    monkeypatch.setattr(journal, "_legacy_folder", lambda: legacy)
+    plan = expand("cat")
+    task_id = "a" * 32
+    old = journal.Journal(task_id, plan, legacy)
+    old.begin()
+    old.pending(1)
+    assert journal.pending_tasks() == [dict(task_id=task_id, verified=0, pending=1)]
+    assert journal.Journal(task_id, plan).load()["pending"] == 1
+    assert not journal.pending_tasks(shared)
+    with pytest.raises(FileNotFoundError):
+        journal.Journal(task_id, plan, shared).load()
+    new = journal.Journal(task_id, plan)
+    new.begin()
+    assert new.path.parent == shared
+    assert journal.pending_tasks() == [dict(task_id=task_id, verified=0, pending=None)]
+    assert journal.Journal(task_id, plan).load()["pending"] is None
+    new.path.write_bytes(b"corrupt")
+    assert not journal.pending_tasks()
+    with pytest.raises(ValueError):
+        journal.Journal(task_id, plan).load()
+    assert old.path.is_file()
+
+
 def test_one_decision_and_no_chat_between_strokes(job):
     c = job()
     approve = Mock(side_effect=time.monotonic_ns)
@@ -250,9 +276,6 @@ def test_new_tab_never_reads_or_types_in_restored_document():
     w.tab_window = None
     w.settle = 0
     w._length = Mock(return_value=0)
-    w._element = Mock(return_value=Mock(CurrentControlType=50000))
-    w.ui = Mock()
-    w.ui.ControlViewWalker.GetParentElement.return_value.CurrentControlType = 50018
     w._click = Mock()
     w.gui.GetWindowText.return_value = "Restored file - Notepad"
     existing = set()

@@ -51,7 +51,9 @@ def _scale_pts(pts: Iterable[tuple[float, float]], scale: float, ox: float = 0.0
     return [(ox + x * scale, oy + y * scale) for x, y in pts]
 
 
-def _gradient(size: tuple[int, int], left: str = BLUE, right: str = VIOLET, vertical_shift: float = 0.16) -> Image.Image:
+def _gradient(
+    size: tuple[int, int], left: str = BLUE, right: str = VIOLET, vertical_shift: float = 0.16
+) -> Image.Image:
     w, h = size
     r1, g1, b1 = _hex_rgb(left)
     r2, g2, b2 = _hex_rgb(right)
@@ -209,16 +211,13 @@ def mark_svg(*, badge: bool = True, dark_bg: bool = True, size: int = 512) -> st
     halo_stroke = BLACK if dark_bg else WHITE
     bg_rect = ""
     if badge:
-        rim = f'stroke="{BLUE}" stroke-opacity="0.38" stroke-width="4"' if dark_bg else f'stroke="{EDGE}" stroke-width="4"'
-        glow = (
-            '<ellipse cx="256" cy="280" rx="186" ry="128" fill="url(#nwGlow)" opacity="0.25"/>'
+        rim = (
+            f'stroke="{BLUE}" stroke-opacity="0.38" stroke-width="4"'
             if dark_bg
-            else ""
+            else f'stroke="{EDGE}" stroke-width="4"'
         )
-        bg_rect = (
-            f'  <rect x="2" y="2" width="508" height="508" rx="114" fill="{bg_fill}" {rim}/>\n'
-            f"  {glow}\n"
-        )
+        glow = '<ellipse cx="256" cy="280" rx="186" ry="128" fill="url(#nwGlow)" opacity="0.25"/>' if dark_bg else ""
+        bg_rect = f'  <rect x="2" y="2" width="508" height="508" rx="114" fill="{bg_fill}" {rim}/>\n  {glow}\n'
     cursor_points = " ".join(f"{x},{y}" for x, y in _CURSOR_POLY)
     return f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="{size}" height="{size}" role="img" aria-label="Nimwing logo">
   <defs>
@@ -348,7 +347,7 @@ def render_banner(width: int = 1280, height: int = 640) -> Image.Image:
     pill_font = _load_font(20, bold=True)
     tag_font = _load_font(18, bold=True)
 
-    draw.text((tx + 24, 142), "WINDOWS · v4.1.0", font=tag_font, fill="#C4D7FF")
+    draw.text((tx + 24, 142), "WINDOWS · v4.2.0", font=tag_font, fill="#C4D7FF")
     draw.text((tx - 4, 182), "Nimwing", font=title_font, fill=WHITE)
     draw.text((tx, 344), "Your AI has hands now.", font=slogan_font, fill="#B6C8FF")
     draw.text(

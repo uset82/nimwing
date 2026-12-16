@@ -26,8 +26,8 @@ async def check(python: Path, live: bool, plan: str, timeout: int, recover=False
 
         await client.initialize()
         status = await call("status")
-        if status.get("windows_tasks", {}).get("version") != 1 or status.get("version") != "4.1.0":
-            raise RuntimeError("Select the 4.1.0 candidate runtime.")
+        if status.get("windows_tasks", {}).get("version") != 1 or status.get("version") != "4.2.0":
+            raise RuntimeError("Select the 4.2.0 candidate runtime.")
         args = dict(device="windows", scope="desktop", task="Draw a cat in a fresh Paint window", plan=plan)
         if plan == "cat-and-note":
             args["task"] += " and describe it in a new Notepad tab"
@@ -60,7 +60,11 @@ async def check(python: Path, live: bool, plan: str, timeout: int, recover=False
                 active = await call("status")
                 if active.get("task_id") != task_id:
                     raise RuntimeError("Task status unavailable. Check the local controls.")
-            print(json.dumps({k: active[k] for k in ("state", "step", "total", "metrics")}), flush=True)
+            # Upper bound including status polling. Never infer visual or manual checks.
+            receipt = {"ended_ns": time.monotonic_ns()}
+            fields = ("state", "step", "total", "metrics", "last_verified", "pending_phase", "reason_code")
+            receipt.update({key: active[key] for key in fields if key in active})
+            print(json.dumps(receipt), flush=True)
             if active["state"] == "declined":
                 return 2
             return 0 if active["state"] == "done" and active["step"] == preview["total"] else 1

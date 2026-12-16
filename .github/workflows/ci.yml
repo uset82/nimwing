@@ -307,4 +307,12 @@ jobs:
           rustup default "$RUST_TOOLCHAIN"
       - name: Verify desktop, phone adapters and stdio MCP from the staged and extracted MSI
         shell: pwsh
-        run: clients/windows/packaging/build-msi.ps1 -Version 4.1.0 -VerifyExtract
+        run: clients/windows/packaging/build-msi.ps1 -Version 4.2.0 -VerifyExtract
+      - name: Check isolated task handoffs and disposable profile registration
+        shell: pwsh
+        run: |
+          & .\scripts\ci\check_task_installer.ps1 -Version 4.2.0
+          $python = (Resolve-Path .\clients\windows\packaging\out\4.2.0\stage\runtime\python\python.exe).Path
+          & $python -I -B scripts/ci/check_task_handoff.py
+          if ($LASTEXITCODE) { throw "Task handoff failed" }
+          & $python -I -B scripts/ci/check_task_profiles.py

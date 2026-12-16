@@ -1,6 +1,6 @@
 # Nimwing GitHub References
 
-Repository links open current upstream branches. The pinned links identify the versions reviewed for Nimwing on December 15, 2026, with the mobile comparisons added on December 16.
+Repository links open current upstream branches. The pinned links identify the versions reviewed for Nimwing on December 15 and 16, 2026.
 
 ## Mobile control and Windows comparisons
 
@@ -19,6 +19,7 @@ These projects are separate from the Nimwing installer. See the [mobile behavior
 | [walidboulanouar/freefall](https://github.com/walidboulanouar/freefall) | Upstream project (MIT License). Supplies core command grammar, element table, safety gate, and Windows UIA/capture primitives. | [`a6bd2ef7`](https://github.com/walidboulanouar/freefall/tree/a6bd2ef7f8ec3f9546e16b10a73d0e1864678286) |
 | [kendrekaran/freefall](https://github.com/kendrekaran/freefall) | Reference comparison for voice and text computer-use workflows. | [`aaa45b7a`](https://github.com/kendrekaran/freefall/tree/aaa45b7acca9bf39474c058eced381e33ce3de07) |
 | [saadkamal/opensky](https://github.com/saadkamal/opensky) | Inspiration for pointing markers, action review, and post-input visual change checks ([comparison spec](opensky/spec.md)). | [`a838a07d`](https://github.com/saadkamal/opensky/tree/a838a07d1c24d1f1a445f79e7a1f7fa44fb6ddb8) |
+| [milind-soni/tiptour-macos](https://github.com/milind-soni/tiptour-macos) | Rechecking a selected control after the screen changes. See the [Windows comparison and offline Notepad experiment](tiptour.md). | [`f2740fc0`](https://github.com/milind-soni/tiptour-macos/tree/f2740fc0f54dc5eabd231b0975aa934faad216a9) |
 
 ## Agents and optional static analysis
 

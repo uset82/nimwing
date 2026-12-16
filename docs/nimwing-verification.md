@@ -1,6 +1,34 @@
 # Nimwing verification report
 
-## 4.1.0 Windows x64 candidate
+## 4.2.0 Windows x64 candidate
+
+**Release blocked.** This December 16, 2026 candidate keeps the patched 4.1.0 installation, live IDE registrations and sign-in preference in place. The [task plan](nimwing-4.2-plan.md) separates automated checks from the attended release criteria. No speed improvement has been established. Experimental pointer pacing and preparation of Paint verification data remain disabled by default.
+
+| Local artifact | SHA-256 |
+| --- | --- |
+| `Nimwing-4.2.0-x64.msi` (unsigned) | `3a64b146d267b31fd3f3c2167c2a368c3eada59c62355b7da511c93bfcc20f02` |
+
+The source comparison rejected an earlier build when the checkout changed during packaging. This rebuild incorporates the later edits. Physical mouse movement pauses the task even over the bar after Resume. A read-only recheck leaves window focus alone. Correcting a client launcher path preserves its environment and timeouts. The separate Notepad typing experiment remains disabled by default.
+
+### Checks performed
+
+| Check | Result and scope |
+| --- | --- |
+| Automated suite | 2,268 passed and 89 skipped on Windows. Skips include platform-specific tests, unavailable fixtures and local dependencies. A separate run of the task, mobile and client tests with the bundled interpreter passed all 516 checks. The two counts overlap. |
+| Packaging | All 7,787 extracted files matched the staged payload by SHA-256. Staged and extracted runtimes passed source checks, doctor, discovery of all 15 MCP tools, mobile routing and an 18-step Paint and Notepad preview. Windows Installer tables confirm both Start menu shortcuts, the upgrade family and the uninstall condition for the sign-in shortcut. |
+| Tray and handoff | A real Windows notification icon ran with an idle test supervisor. Native menu creation, temporary shortcut creation and removal passed. A [separate stdio test](../scripts/ci/check_task_handoff.py) sent two requests to isolated workers. Both were deliberately declined. The supervisor opened three distinct authenticated listeners in sequence and shut down cleanly. No desktop input was armed. |
+| Client registration | Temporary WorkBuddy AI, Codex, Claude Code, DeepSeek Harness and three Antigravity profiles passed direct stdio previews. All seven original fixture files were restored byte for byte. |
+| Launch recovery | Simulated takeovers during enumeration, at dispatch, after dispatch, at binding and again during recovery reached 18 verified steps with one Paint launch. The 149 ms replay uses a synthetic clock. Tests also covered Stop, unknown delivery and recovery without a usable target identity. |
+| Target selection | The [offline probe](tiptour.md) matched all nine expected decisions. Only a stable button and a stable button with a hidden duplicate reached the simulated input boundary. |
+| Rollback rehearsal | A verified backup captured the patched runtime, seven IDE settings files and disabled sign-in. A disposable copy restored 11 runtime differences and one changed synthetic client setting after first refusing an unreviewed overwrite. All 7,782 runtime files matched the backup byte for byte. The final preview reported zero differences. |
+
+### Remaining evidence
+
+The [attended matrix](windows-tasks.md#release-checks) has 158 required rows across seven client profiles. Missing observations produce a blocked verdict. Start with the [WorkBuddy checklist and prompt](workbuddy-4.2.md). It requires two consecutive tasks using the shortcut and another pair after opt-in sign-in, with one approval per task and no terminal. Confirm physical takeover at first launch and mid-stroke, local Resume, verified strokes, the exact note and no duplicate actions. Repeat the applicable checks in every IDE.
+
+The clean install, upgrade, uninstall and full rollback exercise requires a disposable interactive Windows profile. Administrative extraction and the file-level rehearsal do not establish those results. The timing limits and matched baseline comparisons also require live measurements. No candidate has been published.
+
+## 4.1.0 Windows x64 candidate (historical)
 
 **Release blocked.** Checked on December 16, 2026. The working Nimwing 3.0.0 installation and primary IDE registrations are unchanged. No build was installed over the working version or published. This candidate uses the existing native worker binaries and updated Python controller. Mobile components are unchanged.
 

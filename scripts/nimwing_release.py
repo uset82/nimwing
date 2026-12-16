@@ -20,7 +20,7 @@ import subprocess
 import sys
 
 OWNER = "Nimwing for Windows"
-STAGE = "4.1.0"
+STAGE = "4.2.0"
 SITE = "Lib/site-packages"
 
 
@@ -122,9 +122,7 @@ def publish(root, releases, source, rollback=False):
             if (incoming / name).exists():
                 (incoming / name).rename(dst)
         if rollback:
-            subprocess.run(
-                [*verify(root), "-m", "nimwing", "demo"], timeout=30, check=True, stdout=subprocess.DEVNULL
-            )
+            subprocess.run([*verify(root), "-m", "nimwing", "demo"], timeout=30, check=True, stdout=subprocess.DEVNULL)
         else:
             assert_built(root)
         (backup / "backup.json").write_text(json.dumps({"owner": OWNER, "parts": current}))

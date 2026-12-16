@@ -19,6 +19,7 @@ from .studio import studio_status
 from .studio_mcp import register_studio
 from .team import register_team, team_status
 from .tasks import capabilities as windows_tasks
+from .tasks.ipc import waiting_status
 from .tasks.bridge import Bridge, expand
 from .test_control import run_control_test
 from .voice import listen_once, speak, voice_status
@@ -71,7 +72,9 @@ def build(desktop: Desktop | None = None):
             "For a Windows drawing, use one nimwing_connect(device='windows',scope='desktop',mode='drive',"
             "task=goal,plan=...) request. Use plan='cat' to draw a cat in Paint, or 'cat-and-note' only when "
             "a description in Notepad is requested. For other drawings pass the structured plan. "
-            "Poll nimwing_status until done. Local Resume needs no chat reply. Never launch a second copy. "
+            "Poll nimwing_status until terminal. For restricted IDEs, check task_host.ready first. "
+            "If missing, open Nimwing Task Host from Start. A paused task requires local Resume. "
+            "Never submit a second copy after uncertain delivery. "
             "Choose device=windows, android or iphone. Stop before switching devices. For phones use a short "
             "task, observe the foreground screen, and let the user review each live action with F8. "
             "Check device capabilities. Never retry an uncertain action. "
@@ -94,7 +97,8 @@ def build(desktop: Desktop | None = None):
 
     @server.tool()
     async def nimwing_status() -> dict[str, Any]:
-        """Check this IDE's session and available transports without starting a worker or probing phones."""
+        """Check the session, last verified step and transport readiness. For restricted IDEs require
+        task_host.ready before submitting a new task. A probe never starts or approves a task."""
         try:
             available = worker_path().is_file()
         except RuntimeError:
@@ -102,11 +106,15 @@ def build(desktop: Desktop | None = None):
         current = await d.status()
         if not current["connected"] and not d.simulated:
             current.update(await tasks.status())
+        task_host = {"ready": False, "state": "simulated"} if d.simulated else await asyncio.to_thread(waiting_status)
+        if not d.simulated and sys.platform == "win32":
+            task_host["storage"] = "user_profile"
         return {
             "app": APP_NAME,
             "slogan": SLOGAN,
             "available": available,
             "version": VERSION,
+            "task_host": task_host,
             "windows_tasks": windows_tasks(),
             "recoverable_tasks": await tasks.recoveries() if not current["connected"] and not d.simulated else [],
             "mobile": mobile_capabilities(),
@@ -313,23 +321,43 @@ def main(argv: list[str] | None = None):
     parser.add_argument("--version", action="version", version=f"{APP_NAME} {VERSION}")
     parser.add_argument(
         "mode",
-        choices=["bar", "mcp", "demo", "doctor", "test-control", "setup-key", "migrate", "task-host"],
+        choices=["bar", "mcp", "demo", "doctor", "test-control", "setup-key", "migrate", "task-host", "task-tray"],
         nargs="?",
         default="bar",
     )
     parser.add_argument("--apply", action="store_true", help="Apply migration changes (migrate mode only)")
     parser.add_argument("--rollback", action="store_true", help="Rollback migrated files (migrate mode only)")
+    parser.add_argument(
+        "--wait-seconds", type=int, help="Wait for one task for 1 to 1800 seconds (task-host only, default 120)"
+    )
+    parser.add_argument(
+        "--supervise",
+        action="store_true",
+        help="Run the per-login Nimwing Task Host tray supervisor (task-host only)",
+    )
     args = parser.parse_args(argv)
+    if args.wait_seconds is not None and (
+        args.mode != "task-host" or args.supervise or not 1 <= args.wait_seconds <= 1800
+    ):
+        parser.error("--wait-seconds requires one-shot task-host and a value from 1 to 1800")
+    if args.supervise and args.mode != "task-host":
+        parser.error("--supervise requires task-host")
     if args.mode == "bar":
         from .bar import run
 
         run()
     elif args.mode == "mcp":
         build().run(transport="stdio")
+    elif args.mode == "task-tray" or (args.mode == "task-host" and args.supervise):
+        if sys.platform != "win32":
+            parser.error("The task tray requires Windows.")
+        from .tasks import tray
+
+        tray.main()
     elif args.mode == "task-host":
         from .tasks.host import main as task_host
 
-        task_host(wait=True)
+        task_host(wait=True, timeout=args.wait_seconds or 120)
     elif args.mode == "setup-key":
         from .key import setup
 
@@ -371,5 +399,5 @@ def main(argv: list[str] | None = None):
 def compat_main(argv: list[str] | None = None):
     """Temporary backwards-compatible CLI alias for `skydive`."""
     if not argv and len(sys.argv) > 1 and sys.argv[1] != "mcp":
-        print("Note: `skydive` has been renamed to `nimwing` (v4.1.0). Forwarding command...", file=sys.stderr)
+        print(f"`skydive` has been renamed to `nimwing` (v{VERSION}). Forwarding command...", file=sys.stderr)
     main(argv)

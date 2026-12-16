@@ -1,6 +1,7 @@
 """No live windows, speech, or global hotkeys are used by these tests."""
 
 import asyncio
+import gc
 import time
 from unittest.mock import AsyncMock, Mock
 
@@ -65,10 +66,15 @@ def tk_root():
     root.withdraw()
     yield root
     root.destroy()
+    del root
+    gc.collect()
 
 
 @pytest.fixture()
 def bar(tk_root):
+    # Finalize the preceding panel's Tk variables on their owning GUI thread
+    # before another asyncio worker can trigger cyclic garbage collection.
+    gc.collect()
     root = tk.Toplevel(tk_root)
     root.withdraw()
     panel = Bar(root, FakeDesktop(), transcript)
@@ -77,6 +83,8 @@ def bar(tk_root):
     settle(panel, lambda b: b.shutdown.is_set())
     panel.worker.join(timeout=2)
     assert not panel.worker.is_alive()
+    del panel, root
+    gc.collect()
 
 
 def test_control_listing_does_not_include_field_values():

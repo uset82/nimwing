@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import ctypes
+from functools import partial
 from pathlib import Path
 import re
 import subprocess
@@ -24,7 +25,7 @@ def _resolve(app: str) -> tuple[tuple[str, ...], str | None]:
     return (name + ".exe",), None
 
 
-def _launch(exe: str):
+def _prepare_system_launch(exe: str):
     if exe not in ("notepad.exe", "calc.exe"):
         raise ValueError("Unsupported Windows launcher.")
     directory = ctypes.create_unicode_buffer(32768)
@@ -35,7 +36,8 @@ def _launch(exe: str):
     if not path.is_file():
         raise RuntimeError(f"{exe} is unavailable. Open the app manually.")
     # The user owns this GUI app after launch. Never close it on disconnect.
-    subprocess.Popen(
+    return partial(
+        subprocess.Popen,
         [str(path)],
         cwd=directory.value,
         stdin=subprocess.DEVNULL,
@@ -43,6 +45,10 @@ def _launch(exe: str):
         stderr=subprocess.DEVNULL,
         close_fds=True,
     )
+
+
+def _launch(exe: str):
+    _prepare_system_launch(exe)()
 
 
 async def open_app(desktop: Desktop, app: str, *, bring_to_front: bool = False) -> dict:

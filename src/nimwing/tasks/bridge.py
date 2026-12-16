@@ -49,12 +49,19 @@ class Bridge:
     def __init__(self):
         self.starting = asyncio.Lock()
         self.cancel_start = False
+        self.unconfirmed = None
 
     async def status(self):
         if os.name != "nt":
             return {}
         try:
-            return await asyncio.to_thread(_query) or {}
+            result = await asyncio.to_thread(_query) or {}
+            if self.unconfirmed:
+                if result.get("task_id") == self.unconfirmed:
+                    self.unconfirmed = None
+                else:
+                    return {"connected": False, **result, "handoff_unconfirmed": True}
+            return result
         except ipc.Busy:
             return {"connected": False, "task_busy": True}
         except Exception:
@@ -88,16 +95,28 @@ class Bridge:
         async with self.starting:
             self.cancel_start = False
             current = await self.status()
+            if current.get("handoff_unconfirmed"):
+                raise ipc.HandoffUnconfirmed(
+                    "Check the local controls before reconnecting the IDE. Do not repeat the task."
+                )
             if current.get("connected") or current.get("task_busy") or current.get("task_unavailable"):
                 raise RuntimeError("A Windows task may be running. Check its status before continuing.")
             if self.cancel_start:
                 raise RuntimeError("Task stopped before launch.")
-            proc = await asyncio.to_thread(ipc.launch, payload)
+            self.unconfirmed = None
+            try:
+                proc = await asyncio.to_thread(ipc.launch, payload, lambda: self.cancel_start)
+            except ipc.HandoffUnconfirmed:
+                self.unconfirmed = payload["task_id"]
+                raise
             if self.cancel_start:
                 await asyncio.to_thread(proc.call, {"op": "stop"})
             result = await self.status()
             if result.get("task_id") != payload["task_id"]:
-                raise RuntimeError("Task startup is unconfirmed. Check the local controls before retrying.")
+                self.unconfirmed = payload["task_id"]
+                raise ipc.HandoffUnconfirmed(
+                    "Task startup is unconfirmed. Check the local controls. Do not repeat the task."
+                )
             return {**result, "revision": plan.revision}
 
     async def stop(self):

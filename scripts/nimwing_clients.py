@@ -1,9 +1,9 @@
-"""Register or migrate the local Nimwing 4.1.0 stdio MCP server across Windows AI clients.
+"""Register or migrate the local Nimwing 4.2.0 stdio MCP server across Windows AI clients.
 
 Supports Codex, Claude Code, DeepSeek Harness, WorkBuddy AI, and Antigravity.
 Replaces any matching legacy `skydive` server entry in-place so no client ever
 ends up with duplicate servers, creates byte-exact backups for rollback, and
-verifies all 15 `nimwing_*` tools and version 4.1.0 over a real stdio handshake.
+verifies all 15 `nimwing_*` tools and version 4.2.0 over a real stdio handshake.
 """
 
 from __future__ import annotations
@@ -22,7 +22,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 ARGS = ["-I", "-m", "nimwing", "mcp"]
-VERSION = "4.1.0"
+VERSION = "4.2.0"
 TOOLS = {
     "nimwing_status",
     "nimwing_demo",
@@ -68,6 +68,23 @@ def _matches(row, launch):
         or row.get("type", "stdio") != "stdio"
     ):
         raise SetupError("A different or disabled nimwing entry already exists. Review it before continuing.")
+
+
+def _needs_command_normalization(row, launch) -> bool:
+    if (
+        not isinstance(row, dict)
+        or row.get("disabled")
+        or row.get("enabled") is False
+        or "url" in row
+        or row.get("type", "stdio") != "stdio"
+    ):
+        return False
+    cmd = row.get("command")
+    if not isinstance(cmd, str) or cmd == launch["command"]:
+        return False
+    if os.path.normcase(os.path.normpath(cmd)) != os.path.normcase(launch["command"]):
+        return False
+    return all(row.get(k) == v for k, v in launch.items() if k != "command")
 
 
 def _is_legacy_skydive(row) -> bool:
@@ -147,6 +164,13 @@ def _json(text, launch):
         settings = json.loads(text, object_pairs_hook=_distinct)
         servers = settings.get("mcpServers", {})
     if "nimwing" in servers:
+        if _needs_command_normalization(servers["nimwing"], launch):
+            # Replace just the path. Preserve custom timeouts, environment and tool selections.
+            start, obj = text.index("{"), settings
+            for field in ("mcpServers", "nimwing", "command"):
+                start, end = next((i, j) for k, _, i, j in _members(text, start, obj) if k == field)
+                obj = obj[field]
+            return text[:start] + json.dumps(launch["command"], ensure_ascii=False) + text[end:]
         _matches(servers["nimwing"], launch)
         return text
 
@@ -192,6 +216,21 @@ def _toml(text, launch):
         if "skydive" in servers:
             raise SetupError("Could not cleanly replace legacy skydive TOML entry.")
     if "nimwing" in servers:
+        if _needs_command_normalization(servers["nimwing"], launch):
+            header = re.search(r"(?m)^\[mcp_servers\.nimwing\][ \t]*(?:#.*)?$", text)
+            if header:
+                value = re.compile(r"""(?m)^[ \t]*command[ \t]*=[ \t]*("(?:[^"\\\n]|\\.)*"|'[^'\n]*')""")
+                match = value.search(text, header.end())
+                if match:
+                    result = (
+                        text[: match.start(1)]
+                        + json.dumps(launch["command"], ensure_ascii=False)
+                        + text[match.end(1) :]
+                    )
+                    servers["nimwing"]["command"] = launch["command"]
+                    if tomllib.loads(result) == parsed:
+                        return result
+            raise SetupError("Could not cleanly normalize existing nimwing TOML entry.")
         _matches(servers["nimwing"], launch)
         return text
     prefix = ""
@@ -245,6 +284,9 @@ def _yaml(text, launch):
             if is_nimwing:
                 if found_nimwing or entry.get("name") != name or entry.get("disabled"):
                     raise SetupError("Conflicting Nimwing Cordis patch.")
+                if _needs_command_normalization(cfg, wanted):
+                    entry["config"] = cfg = {**cfg, "command": wanted["command"]}
+                    has_legacy = True
                 _matches(cfg, wanted)
                 found_nimwing = True
             elif is_skydive:
@@ -327,6 +369,7 @@ class Registration:
 
 
 def plan(home: Path, python: Path, clients=None, *, unregister=False) -> list[Registration]:
+    python = Path(os.path.normpath(python))
     if not python.is_absolute() or not python.is_file():
         raise SetupError("--python must name an existing absolute Python executable.")
     launch = {"command": str(python), "args": ARGS}
@@ -480,6 +523,14 @@ async def probe(python: Path, *, verify_mobile=False):
                 report = None if status.isError else status.structuredContent
                 count = _validate_probe(set(schemas), report)
                 if verify_mobile:
+                    if sys.platform == "win32":
+                        host = report.get("task_host", {})
+                        if (
+                            host.get("storage") != "user_profile"
+                            or type(host.get("ready")) is not bool
+                            or not {"mode", "state", "supervisor_state"} <= host.keys()
+                        ):
+                            raise SetupError("Missing Windows task host diagnostics.")
                     if not {"android", "iphone"} <= report.get("mobile", {}).keys():
                         raise SetupError("Missing mobile capabilities in nimwing_status.")
                     fields = schemas["nimwing_connect"].get("properties", {})
@@ -522,7 +573,8 @@ def main(argv=None):
             return 0
         if not args.python:
             raise SetupError("--python is required unless --rollback is used.")
-        registrations = plan(Path.home(), args.python, args.client, unregister=args.unregister)
+        python_path = Path(os.path.normpath(args.python))
+        registrations = plan(Path.home(), python_path, args.client, unregister=args.unregister)
         for entry in registrations:
             status = (
                 ("remove" if entry.changed else "absent")
@@ -534,7 +586,7 @@ def main(argv=None):
             if not args.apply and any(r.changed for r in registrations):
                 raise SetupError("Nimwing registration incomplete. Use --apply --verify.")
             if not args.unregister:
-                count = asyncio.run(probe(args.python))
+                count = asyncio.run(probe(python_path))
                 print(f"Nimwing {VERSION} stdio handshake succeeded. Found {count} tools.")
         if args.apply:
             manifest = apply(registrations, manifest_dir=args.backup_dir)

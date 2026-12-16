@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 def test_brand_constants_and_pythagorean_identity():
     assert APP_NAME == "Nimwing"
     assert SLOGAN == "Your AI has hands now."
-    assert VERSION == "4.1.0"
+    assert VERSION == "4.2.0"
     assert brand.BLUE == "#316BFF"
     assert brand.VIOLET == "#805CFF"
     assert brand.BLACK == "#090C14"

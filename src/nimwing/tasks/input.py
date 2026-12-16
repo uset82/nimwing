@@ -15,7 +15,7 @@ def _write(stream, msg):
 
 
 def _child():
-    from ..native import WindowsDesktop
+    from ..native import InputReleaseError, WindowsDesktop
 
     desktop = WindowsDesktop()
     messages = queue.Queue()
@@ -24,6 +24,19 @@ def _child():
     results = queue.SimpleQueue()
     dispatch = threading.Lock()
     pause_at = []
+    resume_bar = [None]
+
+    def should_pause(kind, msg, point, _vk):
+        box = resume_bar[0]
+        if box is None or dispatch.locked():
+            resume_bar[0] = None
+            return True
+        # Only the trailing left-button release of Resume may be consumed.
+        # A physical move anywhere, including across the bar, always pauses.
+        resume_bar[0] = None
+        if kind == "mouse" and msg == 0x0202 and point is not None:
+            return not (box[0] <= point[0] < box[2] and box[1] <= point[1] < box[3])
+        return True
 
     def pause():
         if not abort.is_set():
@@ -38,9 +51,11 @@ def _child():
                 finally:
                     dispatch.release()
 
-    def released():
+    def released(confirmed=True):
         if pause_at:
-            results.put({"event": "released", "start": pause_at.pop(), "end": time.monotonic_ns()})
+            results.put(
+                {"event": "released", "start": pause_at.pop(), "end": time.monotonic_ns() if confirmed else None}
+            )
 
     def stop():
         abort.set()
@@ -91,12 +106,18 @@ def _child():
             op = cmd["op"]
             if op in ("arm", "resume"):
                 if op == "arm":
-                    desktop.watch(pause, stop)
+                    desktop.watch(pause, stop, should_pause=should_pause)
                     desktop._watch.listener.event_ns = None
                 elif not closed.is_set():
+                    box = cmd.get("bar_rect")
+                    if isinstance(box, list) and len(box) == 4 and all(type(v) is int for v in box):
+                        resume_bar[0] = tuple(box)
+                    else:
+                        resume_bar[0] = None
                     abort.clear()
                 results.put({"event": "ok"})
             elif op == "send":
+                resume_bar[0] = None
                 a = cmd["action"]
                 allowed = {
                     "stroke": ("mspaint.exe",),
@@ -107,16 +128,28 @@ def _child():
                 }
                 if a["_target"]["app"].lower() not in allowed.get(a["op"], ()):
                     break
+                step = a.get("_step")
+                if a["op"] == "stroke" and (type(step) is not int or step < 1):
+                    break
+
+                def motion(at_ns, number=step):
+                    results.put({"event": "motion", "step": number, "at": at_ns})
+
                 ok = False
+                release_confirmed = True
                 with dispatch:
                     try:
                         if not abort.is_set() and not closed.is_set():
-                            desktop.send(a, lambda: abort.is_set() or closed.is_set())
+                            desktop.send(a, lambda: abort.is_set() or closed.is_set(), on_motion=motion)
                             ok = True
+                    except InputReleaseError:
+                        # A failed release must never be reported as a clean helper exit.
+                        release_confirmed = False
+                        raise
                     except (OSError, ValueError, RuntimeError):
                         pass
                     finally:
-                        released()
+                        released(release_confirmed)
                 results.put({"event": "ok" if ok else "uncertain"})
     finally:
         desktop.close()
@@ -131,6 +164,13 @@ class InputHelper:
         self.replies = queue.Queue()
         self.lock = threading.Lock()
         self.closing = False
+        self.on_started = None
+        self._forced_exit = False
+
+    @property
+    def released(self):
+        """The isolated dispatcher exited normally after unwinding any held input."""
+        return self.proc is not None and not self._forced_exit and self.proc.poll() == 0
 
     def start(self):
         self.proc = subprocess.Popen(
@@ -141,6 +181,8 @@ class InputHelper:
             creationflags=subprocess.CREATE_NO_WINDOW,
         )
         threading.Thread(target=self._read, daemon=True).start()
+        if self.on_started is not None:
+            self.on_started(self.proc.pid)
         self._wait("ready")
 
     def _read(self):
@@ -154,6 +196,8 @@ class InputHelper:
                         self.stop()
                     case "released":
                         self.metrics.takeover(m["start"], m["end"])
+                    case "motion":
+                        self.metrics.motion(m["step"], m["at"])
                     case other:
                         self.replies.put(other)
         finally:
@@ -175,8 +219,11 @@ class InputHelper:
         self._request({"op": "arm"})
         self._wait()
 
-    def resume(self):
-        self._request({"op": "resume"})
+    def resume(self, bar_rect=None):
+        payload = {"op": "resume"}
+        if bar_rect is not None:
+            payload["bar_rect"] = list(bar_rect)
+        self._request(payload)
         self._wait()
 
     def send(self, action):
@@ -197,6 +244,7 @@ class InputHelper:
             try:
                 self.proc.wait(timeout=3)
             except subprocess.TimeoutExpired:
+                self._forced_exit = True
                 self.proc.terminate()
                 self.proc.wait(timeout=2)
             self.proc.stdout.close()

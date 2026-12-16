@@ -12,7 +12,7 @@
 $runtime = Join-Path $env:LOCALAPPDATA 'Programs\Nimwing\runtime\python\python.exe'
 # $runtime = (Resolve-Path .\.venv\Scripts\python.exe).Path
 if (!(Test-Path -LiteralPath $runtime -PathType Leaf)) { throw 'Check the Nimwing runtime path.' }
-if ((& $runtime -I -B -m nimwing --version) -ne 'Nimwing 4.1.0') { throw 'Select the 4.1.0 runtime first.' }
+if ((& $runtime -I -B -m nimwing --version) -ne 'Nimwing 4.2.0') { throw 'Select the 4.2.0 runtime first.' }
 @{
   mcpServers = @{
     nimwing = @{
@@ -24,7 +24,7 @@ if ((& $runtime -I -B -m nimwing --version) -ne 'Nimwing 4.1.0') { throw 'Select
 ```
 
 4. Paste the output into **Add a server → Custom server**. Orca defaults to all installed agents. Before starting work, restrict the server to the intended agent and workspace. Exclude future workspaces and disable **Share one process across agents**. Leave Nimwing out of unattended bots and remote runtimes. Check other agents' own configurations separately.
-5. Open a fresh chat. Verify the tool list contains 15 `nimwing_*` tools. Ask the selected operator to call `nimwing_status` and confirm version 4.1.0 and the Android and iPhone transport options. A disconnected status is normal before a task.
+5. Open a fresh chat. Verify the tool list contains 15 `nimwing_*` tools. Ask the selected operator to call `nimwing_status` and confirm version 4.2.0 and the Android and iPhone transport options. A disconnected status is normal before a task.
 
 ## Try a supervised task
 

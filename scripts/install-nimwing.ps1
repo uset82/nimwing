@@ -1,4 +1,4 @@
-# Build from this checkout and install Nimwing 4.1.0 for the current Windows user.
+# Build from this checkout and install Nimwing 4.2.0 for the current Windows user.
 [CmdletBinding()]
 param(
     [switch] $RegisterClients,
@@ -12,7 +12,7 @@ $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $install = Join-Path $env:LOCALAPPDATA 'Programs\Nimwing'
 if ($StageOnly) {
     if ($RegisterClients) { throw 'A staged build cannot register IDEs.' }
-    $install = Join-Path $env:LOCALAPPDATA 'Programs\Nimwing-Releases\4.1.0'
+    $install = Join-Path $env:LOCALAPPDATA 'Programs\Nimwing-Releases\4.2.0'
 }
 $py = Join-Path $install 'Scripts\python.exe'
 $pyw = Join-Path $install 'Scripts\pythonw.exe'
@@ -25,6 +25,7 @@ $bin = Join-Path $HOME '.local\bin'
 $launcher = Join-Path $bin 'nimwing.cmd'
 $compatLauncher = Join-Path $bin 'skydive.cmd'
 $shortcut = Join-Path ([Environment]::GetFolderPath('Programs')) 'Nimwing.lnk'
+$taskShortcut = Join-Path ([Environment]::GetFolderPath('Programs')) 'Nimwing Task Host.lnk'
 $marker = Join-Path $install 'nimwing-install.txt'
 $owner = 'Nimwing for Windows'
 $legacyOwner = 'SkyDive for Windows / Freefall'
@@ -44,6 +45,11 @@ if ((Test-Path -LiteralPath $launcher) -and !(Select-String -LiteralPath $launch
 $link = $wsh.CreateShortcut($shortcut)
 if (!$StageOnly -and (Test-Path -LiteralPath $shortcut) -and $link.TargetPath -ne $pyw) {
     throw "A different shortcut exists at $shortcut."
+}
+$taskLink = $wsh.CreateShortcut($taskShortcut)
+if (!$StageOnly -and (Test-Path -LiteralPath $taskShortcut) -and
+    ($taskLink.TargetPath -ne $pyw -or $taskLink.Arguments -ne '-I -m nimwing task-tray')) {
+    throw "A different shortcut exists at $taskShortcut."
 }
 if (!$SkipBuild) {
     $cargoHome = if ($env:CARGO_HOME) { $env:CARGO_HOME } else { Join-Path $HOME '.cargo' }
@@ -115,7 +121,13 @@ $link.WorkingDirectory = $install
 $link.Description = 'Nimwing — Your AI has hands now.'
 $link.IconLocation = "$ico,0"
 $link.Save()
-Write-Output "Installed $shortcut and $launcher"
+$taskLink.TargetPath = $pyw
+$taskLink.Arguments = '-I -m nimwing task-tray'
+$taskLink.WorkingDirectory = $install
+$taskLink.Description = 'Receive locally reviewed Windows tasks from your IDE'
+$taskLink.IconLocation = "$ico,0"
+$taskLink.Save()
+Write-Output "Installed $shortcut, $taskShortcut and $launcher"
 
 if ($MigrateData) {
     & $py -I -m nimwing migrate --apply
