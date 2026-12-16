@@ -11,9 +11,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Nimwing release version (e.g. 3.0.0)"
+        description: "Nimwing release version (e.g. 4.0.0)"
         required: true
-        default: "3.0.0"
+        default: "4.0.0"
 
 permissions:
   contents: read
@@ -52,7 +52,7 @@ jobs:
           } elseif ($env:TAG -match '^v(\d+\.\d+\.\d+)$') {
             $Matches[1]
           } else {
-            "3.0.0"
+            throw "Tag must match vMAJOR.MINOR.PATCH"
           }
           $params = @{ Version = $version; VerifyExtract = $true }
           if ($env:PY_URL -and $env:PY_SHA256) {

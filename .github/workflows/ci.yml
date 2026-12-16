@@ -274,7 +274,24 @@ jobs:
           allow-licenses: MIT, Apache-2.0, BSD-2-Clause, BSD-3-Clause, ISC, MPL-2.0, PSF-2.0, Python-2.0, Unicode-3.0, Unlicense, 0BSD, Zlib, CC0-1.0, IJG
           comment-summary-in-pr: never
 
-  # Build only, never published: builds Nimwing-3.0.0-x64.msi with pinned standalone Python.
+  # Exercise the companion build with an ephemeral signing key. Never upload the build directory.
+  android:
+    name: android-companion
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Build Android controls
+        run: python android/build.py
+      - name: Check APK contents
+        run: python -I scripts/ci/check_nimwing.py --apk build/android/Nimwing-Controls.apk
+
+  # Build only, never published. No Android SDK, ADB, phones or IDE registrations required.
   msi:
     name: msi
     runs-on: windows-latest
@@ -288,6 +305,6 @@ jobs:
         run: |
           rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal --no-self-update
           rustup default "$RUST_TOOLCHAIN"
-      - name: Build and verify Nimwing MSI
+      - name: Verify desktop, phone adapters and stdio MCP from the staged and extracted MSI
         shell: pwsh
-        run: clients/windows/packaging/build-msi.ps1 -Version 3.0.0 -VerifyExtract
+        run: clients/windows/packaging/build-msi.ps1 -Version 4.0.0 -VerifyExtract

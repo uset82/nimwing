@@ -20,8 +20,16 @@ import subprocess
 import sys
 
 OWNER = "Nimwing for Windows"
-PARTS = ("Lib/site-packages/nimwing", "Lib/site-packages/freefall", "Lib/site-packages/nimwing-3.0.0.dist-info", "share/nimwing")
-STAGE = "3.0.0"
+STAGE = "4.0.0"
+SITE = "Lib/site-packages"
+
+
+def parts(root):
+    # Keep the distribution metadata in the same transaction as the Python sources.
+    folders = list(layer(root, SITE).glob("nimwing-*.dist-info"))
+    if len(folders) != 1 or not re.fullmatch(r"nimwing-\d+\.\d+\.\d+\.dist-info", folders[0].name):
+        raise ValueError("Expected exactly one installed Nimwing distribution.")
+    return (f"{SITE}/nimwing", f"{SITE}/freefall", f"{SITE}/{folders[0].name}", "share/nimwing")
 
 
 def plain(p):
@@ -48,7 +56,11 @@ def verify(root):
 
 
 def preflight(root, staged):
-    code = "import importlib.metadata as m,sys,json; print(json.dumps([sys.version,sorted((d.name,d.version) for d in m.distributions())]))"
+    code = (
+        "import importlib.metadata as m,sys,json;"
+        "print(json.dumps([sys.version, sorted((d.name,d.version) for d in m.distributions() "
+        "if d.name.lower() != 'nimwing')]))"
+    )
 
     def inventory(p):
         return json.loads(subprocess.check_output([*verify(p), "-c", code], timeout=15))
@@ -63,15 +75,23 @@ def preflight(root, staged):
 
 def assert_built(folder):
     report = json.loads(subprocess.check_output([*verify(folder), "-m", "nimwing", "doctor"], timeout=30))
-    if report.get("version") != STAGE or not report["ok"] or not report["studio"]["reconstruct_available"]:
+    if not (
+        report.get("version") == STAGE
+        and report["ok"]
+        and report["studio"]["reconstruct_available"]
+        and {"android", "iphone"} <= report["mobile"].keys()
+        and f"{SITE}/nimwing-{STAGE}.dist-info" in parts(folder)
+    ):
         raise ValueError("The staged version did not pass its local checks.")
 
 
 def publish(root, releases, source, rollback=False):
     verify(root)
+    current = parts(root)
+    replacement = parts(source)
     if rollback:
         manifest = json.loads(layer(source, "backup.json").read_text())
-        if manifest.get("owner") != OWNER or manifest.get("parts") != list(PARTS):
+        if manifest.get("owner") != OWNER or manifest.get("parts") != list(replacement):
             raise ValueError("Invalid recovery copy.")
     else:
         preflight(root, source)
@@ -81,7 +101,7 @@ def publish(root, releases, source, rollback=False):
     incoming = backup / "incoming"
     rejected = backup / "failed"
     changes = []
-    for name in PARTS:
+    for name in replacement:
         src = layer(source, name)
         dst = layer(root, name)
         if src.exists():
@@ -93,11 +113,12 @@ def publish(root, releases, source, rollback=False):
         dst.parent.mkdir(parents=True, exist_ok=True)
         (backup / name).parent.mkdir(parents=True, exist_ok=True)
     try:
-        for name in PARTS:
+        for previous, name in zip(current, replacement, strict=True):
+            old = layer(root, previous)
             dst = layer(root, name)
-            if dst.exists():
-                dst.rename(backup / name)
-            changes.append(name)
+            if old.exists():
+                old.rename(backup / previous)
+            changes.append((previous, name))
             if (incoming / name).exists():
                 (incoming / name).rename(dst)
         if rollback:
@@ -106,15 +127,15 @@ def publish(root, releases, source, rollback=False):
             )
         else:
             assert_built(root)
-        (backup / "backup.json").write_text(json.dumps({"owner": OWNER, "parts": PARTS}))
+        (backup / "backup.json").write_text(json.dumps({"owner": OWNER, "parts": current}))
     except BaseException:
-        for name in reversed(changes):
+        for previous, name in reversed(changes):
             dst = layer(root, name)
             if dst.exists():
                 (rejected / name).parent.mkdir(parents=True, exist_ok=True)
                 dst.rename(rejected / name)
-            if (backup / name).exists():
-                (backup / name).rename(dst)
+            if (backup / previous).exists():
+                (backup / previous).rename(layer(root, previous))
         raise
     return backup
 
@@ -139,10 +160,11 @@ def main():
             clone = Path(work) / "Nimwing"
             verify(root)
             shutil.copytree(root, clone, symlinks=True)
-            previous = layer(clone, PARTS[0] + "/cli.py").read_bytes()
+            original = parts(clone)
+            previous = layer(clone, original[0] + "/cli.py").read_bytes()
             backup = publish(clone, Path(work), source)
             publish(clone, Path(work), backup, True)
-            if previous != layer(clone, PARTS[0] + "/cli.py").read_bytes():
+            if parts(clone) != original or previous != layer(clone, original[0] + "/cli.py").read_bytes():
                 raise RuntimeError("Rollback did not restore the original file.")
             print("Isolated upgrade and rollback passed.")
         return

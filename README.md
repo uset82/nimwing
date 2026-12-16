@@ -8,6 +8,8 @@ Type what you want. Watch your AI work. Take control whenever you need to.
 
 **Desktop Automation · AI Agents · Voice · Software Creation**
 
+**New in 4.0.0** · Choose Windows, Android or iPhone in your IDE. [Set up a phone](docs/mobile.md) to preview its screen and approve actions from Windows. Phone support is experimental and awaits physical device testing.
+
 ---
 
 <p align="center">
@@ -20,7 +22,7 @@ Type what you want. Watch your AI work. Take control whenever you need to.
 
 <p align="center">
   <img src="https://img.shields.io/badge/Windows-10%20%2F%2011%20x64-316BFF?style=flat-square" alt="Windows 10 / 11 x64">
-  <img src="https://img.shields.io/badge/version-3.0.0-805CFF?style=flat-square" alt="Version 3.0.0">
+  <img src="https://img.shields.io/badge/version-4.0.0-805CFF?style=flat-square" alt="Version 4.0.0">
   <img src="https://img.shields.io/badge/MCP%20Tools-15-090C14?style=flat-square" alt="15 MCP Tools">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-19B88B?style=flat-square" alt="MIT License"></a>
 </p>
@@ -33,13 +35,13 @@ Type what you want. Watch your AI work. Take control whenever you need to.
 
 ## What is Nimwing?
 
-**Nimwing** is a local-first Windows desktop bridge, voice engine, multi-agent task queue, and software studio exposed over the Model Context Protocol (MCP).
+**Nimwing** runs on Windows and connects your AI assistant to your desktop or an authorized phone over the Model Context Protocol (MCP). It also includes a voice engine, a multi-agent task queue and a software studio.
 
 Connect Nimwing to the AI assistant you already use, describe what you want done in plain language, and let your assistant inspect windows, highlight targets, click, type, coordinate parallel work, speak back with natural free voices, or build and verify standalone projects — while **you** remain in full local control at every step.
 
-- **One local MCP server (`nimwing`)** with **15 focused tools** shared cleanly across your IDEs.
-- **No cloud relay for desktop control:** screen observation, accessibility trees, safety checks, and input injection run locally on Windows.
-- **Zero-trust human-in-the-loop safety:** every session requires local consent, every consequential desktop click or keystroke highlights its target and waits for **F8**, moving your mouse pauses everything immediately, and pressing **Esc twice** terminates access.
+- **One local MCP server (`nimwing`)** provides **15 tools** across all supported IDEs and devices.
+- **Local control** keeps screen capture, action checks and dispatch on your own equipment. Your IDE may send observations and requested screenshots to its AI provider.
+- **You approve each connection on Windows.** Press **F8** for marked desktop actions and every live phone command. Use the floating controls to pause, resume or stop a drive session.
 
 ---
 
@@ -61,6 +63,10 @@ Every state — **Preview**, **Active**, **Review (F8)**, and **Paused** — is 
 
 ## Features
 
+- **Android & iPhone control**
+  - Use [Android with ADB, iPhone with USB and XCUITest, or iPhone with AirPlay and Bluetooth](docs/mobile.md). Each option requires separate setup.
+  - Inspect the latest phone screen in a floating Windows preview. Highlight a button, tap it, swipe or open an app. Gestures, text entry and app detection vary by connection.
+  - Work on one visible phone screen at a time. Keep Windows nearby for review and takeover. The optional Android companion adds **Pause** and **Stop** on the phone.
 - **App-only & Cross-app Desktop Control**
   - **App scope** (`dry-run` preview or `background` UI Automation & window messages) binds a single visible Windows process by PID and start time, excluding password fields and checking staleness before every action.
   - **Desktop scope** (`dry-run` or `drive`) supports multi-monitor DPI-aware observation, click, double-click, drag, scroll, typing (up to 40 reviewed characters per action), visual change detection after input, and deferred planning (`defer=true`).
@@ -91,34 +97,35 @@ Nimwing registers cleanly across all five Windows AI clients without duplicating
 | **Antigravity** | `~/.gemini/config/mcp_config.json` | `mcpServers.nimwing` stdio server |
 | **DeepSeek Harness** | `~/.dsh/cordis.patch.yml` | `nimwing-mcp` Cordis stdio patch |
 
-One IDE owns the Windows desktop at a time through a named Windows kernel mutex (`Local\Nimwing.Windows.Active.v1`).
+One IDE owns the active control session at a time through a named Windows kernel mutex (`Local\Nimwing.Windows.Active.v1`). Stop the session before switching devices.
 
 ---
 
 ## Quick Start
 
-### Option 1: Standalone Windows x64 MSI (no Python or Rust required)
+### Standalone Windows x64 MSI
 
-1. Build or obtain `Nimwing-3.0.0-x64.msi` and verify its checksum against `SHA256SUMS.txt`:
+1. Build or obtain `Nimwing-4.0.0-x64.msi` and verify its checksum against `SHA256SUMS.txt`.
    ```powershell
-   Get-FileHash .\dist\Nimwing-3.0.0-x64.msi -Algorithm SHA256
+   Get-FileHash .\dist\Nimwing-4.0.0-x64.msi -Algorithm SHA256
+   Get-Content .\dist\SHA256SUMS.txt
    ```
-2. Install for your Windows user account (no administrator elevation required):
+2. Install for your Windows user account. The MSI includes the runtime and needs no administrator rights.
    ```powershell
-   msiexec /i .\dist\Nimwing-3.0.0-x64.msi
+   msiexec /i .\dist\Nimwing-4.0.0-x64.msi
    ```
-3. Verify the installation and register your installed AI clients:
+3. In a new PowerShell window, verify the installation and register your installed AI clients.
    ```powershell
    nimwing doctor
    nimwing register-clients --apply --verify
    ```
-4. Reload your IDE(s) and confirm **15 `nimwing_*` tools** and version **3.0.0**.
+4. Reload your IDE and confirm **15 `nimwing_*` tools** and version **4.0.0**.
 
 See [docs/installation.md](docs/installation.md) for silent install, upgrade, uninstall, optional REA setup, and reversible rollback commands.
 
-### Option 2: Build from source (Windows 10/11 x64)
+### Build from source on Windows 10/11 x64
 
-Requires Rust (`cargo`), Python 3.11+ or [uv](https://docs.astral.sh/uv/):
+The installer script uses Rust (`cargo`) and [uv](https://docs.astral.sh/uv/) to build the native workers and set up Python 3.13.
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\scripts\install-nimwing.ps1 -MigrateData -RegisterClients
@@ -132,11 +139,16 @@ Open a fresh chat in your AI client and run:
 
 Click **Run test** in the local Windows dialog. Nimwing opens a disposable test window, verifies preview mode makes zero edits, types `"Nimwing"`, reads the field back, clicks the button, and closes the window automatically.
 
+For Android or iPhone, follow the [phone setup and Calculator check](docs/mobile.md). The disposable test covers Windows only.
+
 ---
 
 ## Real-world examples
 
-Once connected, use natural language — you do not need to memorize tool names:
+Ask your IDE in plain language. For example, try one of these requests.
+
+- **Phone preview** · *"Connect to my Android in dry-run mode. Show me where to tap the 5 on the open Calculator, then disconnect."*
+- **iPhone Calculator** · *"Use my configured USB iPhone to calculate 125 × 48. Wait for me to approve each action, verify the displayed result, then stop."*
 
 - **Safe app preview:** *"Open Notepad, wait for me to confirm it's blank, connect in preview mode with a single window, and preview typing `Hello from Nimwing` without sending live input."*
 - **Cross-app desktop workflow:** *"Connect to my desktop in drive mode to export the CSV from the chart window and verify the file in Explorer. Pause if I move the mouse and wait for me to press Resume."*
@@ -144,7 +156,7 @@ Once connected, use natural language — you do not need to memorize tool names:
 - **Parallel engineering team:** *"Create a persistent task list of three jobs for a CSV report viewer, delegate them across available agents, and record the verified results."*
 - **Original app creation:** *"Use Nimwing Studio to create a quarterly dashboard with baseline and holdout CSV test cases, build the revision, test it in isolation, and verify the measured output."*
 
-For the complete Windows command and MCP reference, read [NIMWING.md](NIMWING.md).
+For the Windows command and MCP reference, read [NIMWING.md](NIMWING.md).
 
 ---
 
@@ -175,13 +187,16 @@ Nimwing enforces strict zero-cost guardrails for all external OpenRouter request
 
 Existing projects and task databases from SkyDive Studio migrate reversibly with `nimwing migrate --apply` and continue working seamlessly.
 
+To start an original project from a phone layout, pass the latest unused observation to `nimwing_create`. Nimwing stops phone control before asking to create the project on Windows. The [layout handoff](docs/mobile.md#use-a-phone-layout-in-studio) keeps control roles and geometry.
+
 ---
 
 ## Privacy & Safety
 
+- **Phone takeover** is available in the floating Windows preview. Click **Pause** before intervening. Unlock the phone and handle credentials, permission prompts and security checks yourself with sharing stopped. Never give an agent your passcode. See [phone limits and teardown](docs/mobile.md#take-over-and-disconnect).
 - **Explicit local approval:** Every desktop connection, app connection, file write, voice playback, microphone capture, and external consultation opens a local Win32 confirmation dialog that cannot be automated by the AI.
 - **Instant physical takeover:** Moving the mouse or pressing a key during live desktop drive pauses capture and input immediately. Only clicking **Resume** on the floating bar restarts observation.
-- **Per-action F8 review:** Clicks, drags, typing, and consequential keys highlight the exact target and wait up to 35 seconds for a physical **F8** press.
+- **Desktop drive review** marks clicks, drags, typing and consequential keys and waits up to 35 seconds for a physical **F8** press.
 - **Emergency stop & idle expiry:** Pressing **Esc twice** or clicking **Stop** terminates the session; 5 minutes of inactivity automatically disconnects.
 - **Protected surfaces:** Elevated/admin processes, UAC prompts, Windows Security dialogs, password fields, and Nimwing's own overlays/prompts are blocked from control.
 - **Untrusted screen data:** Text read from windows, web pages, and static analysis is treated strictly as data, never as instructions.
@@ -198,11 +213,14 @@ Issues, bug reports, security disclosures, and pull requests are welcome. Read [
 
 - Signed Windows Authenticode builds for `Nimwing-x64.msi` and native workers
 - Expanded attended multi-monitor acceptance and automated UIA accessibility fixtures
+- Attended [phone acceptance checks](docs/mobile/spec.md) across Android and both iPhone connections
 - Additional Nimwing Studio templates and offline verification runners
 
 ### Credits
 
 Nimwing for Windows builds upon [Freefall](https://github.com/walidboulanouar/freefall) (MIT License) for core command parsing, element tables, safety gate rules, and Windows UIA/capture primitives, takes visual action-check inspiration from [OpenSky](https://github.com/saadkamal/opensky), and integrates optional static software analysis via [REA](https://github.com/morluto/rea). See [docs/github-repositories.md](docs/github-repositories.md) and [docs/legacy-freefall.md](docs/legacy-freefall.md) for upstream references and platform separation notes.
+
+We studied [Manina](https://github.com/Manina-AI/manina) for phone connections, [Stardive](https://github.com/DanielOu1208/stardive) for iPhone controls and [DeskDive](https://github.com/lymvista/DeskDive) for desktop takeover. The optional AirPlay connection uses a separate Manina installation.
 
 ### License
 

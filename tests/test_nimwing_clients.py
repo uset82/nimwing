@@ -115,12 +115,12 @@ def test_migrates_all_five_clients_without_duplicates_and_rolls_back(five_client
         assert path.read_bytes() == original
 
 
-def test_probe_requires_15_nimwing_tools_and_3_0_0():
+def test_probe_requires_15_nimwing_tools_and_4_0_0():
     assert len(clients.TOOLS) == 15
-    assert clients._validate_probe(clients.TOOLS, {"version": "3.0.0"}) == 15
+    assert clients._validate_probe(clients.TOOLS, {"version": "4.0.0"}) == 15
     with pytest.raises(clients.SetupError, match="nimwing_voice"):
-        clients._validate_probe(clients.TOOLS - {"nimwing_voice"}, {"version": "3.0.0"})
-    with pytest.raises(clients.SetupError, match="3.0.0"):
+        clients._validate_probe(clients.TOOLS - {"nimwing_voice"}, {"version": "4.0.0"})
+    with pytest.raises(clients.SetupError, match="4.0.0"):
         clients._validate_probe(clients.TOOLS, {"version": "2.2.0"})
 
 

@@ -348,12 +348,12 @@ def render_banner(width: int = 1280, height: int = 640) -> Image.Image:
     pill_font = _load_font(20, bold=True)
     tag_font = _load_font(18, bold=True)
 
-    draw.text((tx + 24, 142), "WINDOWS · v3.0.0", font=tag_font, fill="#C4D7FF")
+    draw.text((tx + 24, 142), "WINDOWS · v4.0.0", font=tag_font, fill="#C4D7FF")
     draw.text((tx - 4, 182), "Nimwing", font=title_font, fill=WHITE)
     draw.text((tx, 344), "Your AI has hands now.", font=slogan_font, fill="#B6C8FF")
     draw.text(
         (tx, 412),
-        "See, understand and control your Windows desktop with local safety.",
+        "Control Windows, Android and iPhone from your AI assistant.",
         font=desc_font,
         fill=MUTED_DARK,
     )

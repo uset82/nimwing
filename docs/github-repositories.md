@@ -1,6 +1,16 @@
 # Nimwing GitHub References
 
-Reference repositories studied and credited by Nimwing for Windows. Repository links open current upstream branches; pinned links point to the exact revisions inspected on December 15, 2026.
+Repository links open current upstream branches. The pinned links identify the versions reviewed for Nimwing on December 15, 2026, with the mobile comparisons added on December 16.
+
+## Mobile control and Windows comparisons
+
+| Repository | What we studied | Pinned source |
+| --- | --- | --- |
+| [Manina-AI/manina](https://github.com/Manina-AI/manina) | [Android and iPhone connections](https://github.com/Manina-AI/manina/blob/v0.2.20/docs/phones.md), local screen reads and actions. The optional wireless iPhone connection uses a separately installed Manina server. | [`v0.2.20`](https://github.com/Manina-AI/manina/tree/v0.2.20) |
+| [DanielOu1208/stardive](https://github.com/DanielOu1208/stardive) | The [iPhone runner](https://github.com/DanielOu1208/stardive/blob/8fa7fbeda4468e36faa2881e6a627a3ad63b00f9/Core/RunnerClient/Sources/RunnerClient/RunnerClient.swift) and its numbered controls and gestures. Nimwing uses Appium XCUITest for USB. | [`8fa7fbed`](https://github.com/DanielOu1208/stardive/tree/8fa7fbeda4468e36faa2881e6a627a3ad63b00f9) |
+| [lymvista/DeskDive](https://github.com/lymvista/DeskDive) | [Desktop MCP control](https://github.com/lymvista/DeskDive/blob/v0.2.0/README.md), local confirmation and user takeover. A desktop comparison only. | [`v0.2.0`](https://github.com/lymvista/DeskDive/tree/v0.2.0) |
+
+These projects are separate from the Nimwing installer. See the [mobile behavior and acceptance checks](mobile/spec.md) for how Nimwing handles approvals and interruption. Upstream device tests do not establish Nimwing hardware compatibility.
 
 ## Desktop control
 
@@ -14,6 +24,7 @@ Reference repositories studied and credited by Nimwing for Windows. Repository l
 
 | Repository | Relevance to Nimwing | Pinned source |
 | --- | --- | --- |
+| [stablyai/orca](https://github.com/stablyai/orca) | Optional agent coordination, isolated worker tasks and mobile progress updates. [Nimwing setup and limits](orca.md). | [`2d92cb40`](https://github.com/stablyai/orca/tree/2d92cb402d2a825323d798b5a3fac80e14e900a0) |
 | [cosmicstack-labs/mercury-agent](https://github.com/cosmicstack-labs/mercury-agent) | Cross-client context persistence and tool permission boundaries. | [`f5b54b1a`](https://github.com/cosmicstack-labs/mercury-agent/tree/f5b54b1ad12a42b91de0b6f5088f3a104f994a72) |
 | [morluto/rea](https://github.com/morluto/rea) | Optional local static analyzer used by `nimwing_rea` and Nimwing Studio. | [`0b80a7f1`](https://github.com/morluto/rea/tree/0b80a7f1662e2fe979c2fb85206362f5b1e13814) |
 
@@ -30,6 +41,7 @@ Directory listings alone never guarantee zero pricing. Nimwing validates live Op
 
 - [README](../README.md)
 - [Windows Operator Guide](../NIMWING.md)
+- [Android and iPhone setup](mobile.md)
 - [Installation & MSI Guide](installation.md)
 - [Verification Report](nimwing-verification.md)
 - [Legacy Freefall Platform Separation](legacy-freefall.md)

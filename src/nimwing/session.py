@@ -198,6 +198,8 @@ class Desktop:
             await _terminate(proc)
 
     async def apps(self) -> list[str]:
+        if getattr(self.screen, "mobile", False):
+            return self.screen.apps()
         if self.screen and self.screen.state in ("paused", "stopped"):
             raise RuntimeError("Resume locally or stop before listing apps.")
         if self.simulated:
@@ -239,6 +241,48 @@ class Desktop:
                 problem += " Observe the app again."
             raise RuntimeError(problem)
         return response
+
+    async def connect_phone(self, device, transport, device_id, mode, task, client) -> dict:
+        from .mobile.routing import resolve
+        from .mobile.session import PhoneSession
+
+        route = resolve(device, transport, device_id)
+        if route == "usb" and not device_id:
+            # A phone identifier may be kept local instead of pasting it into an IDE chat.
+            device_id = os.environ.get("NIMWING_IOS_UDID", "")
+            if not device_id:
+                raise ValueError("Choose a physical iPhone with NIMWING_IOS_UDID or device_id.")
+            resolve(device, route, device_id)
+        if self.simulated or mode not in ("dry-run", "drive"):
+            raise ValueError("Use dry-run or drive for a phone.")
+        if not task.strip() or len(task) > 90 or not task.isprintable():
+            raise ValueError("Describe the requested phone task in 1–90 printable characters.")
+        async with self._serial() as epoch:
+            if self.proc or self.screen or self.closing.locked():
+                raise RuntimeError("Stop the current session before switching devices.")
+            self.owner.take()
+            try:
+                self.reason = ""
+                phone = PhoneSession(self, device, route, device_id, mode, task, client)
+                self.screen = phone
+                self.session = {"scope": "phone", "device": device, "mode": mode}
+                result = await phone.start()
+                if self.epoch != epoch or self.screen is not phone:
+                    raise RuntimeError("Session stopped.")
+                return result
+            except BaseException:
+                await self.stop()
+                raise
+
+    async def open_phone_app(self, app: str) -> dict:
+        phone = self.screen
+        generation = getattr(phone, "generation", None)
+        async with self._serial():
+            if phone is not self.screen or not getattr(phone, "mobile", False):
+                raise RuntimeError("Phone session ended.")
+            phone._alive(generation)
+            view = await phone.observe(None, False, 0)
+            return await phone.act(view["observation"], f"open {app}", None, False)
 
     async def connect_screen(self, mode: str, task: str, client: str) -> dict:
         from .screen import Screen
@@ -419,6 +463,15 @@ class Desktop:
     async def stop(self) -> dict:
         """Bypass the action queue so a stop can interrupt an approval or stuck app."""
         async with self.closing:
+            if getattr(self.screen, "mobile", False):
+                # Keep ownership until the phone has really detached, even if MCP cancels this request.
+                self.screen.stop()
+                shutdown = asyncio.create_task(self._shutdown())
+                try:
+                    return await asyncio.shield(shutdown)
+                except asyncio.CancelledError:
+                    await asyncio.shield(shutdown)
+                    raise
             return await self._shutdown()
 
     async def _shutdown(self):

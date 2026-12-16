@@ -1,9 +1,9 @@
-"""Register or migrate the local Nimwing 3.0.0 stdio MCP server across Windows AI clients.
+"""Register or migrate the local Nimwing 4.0.0 stdio MCP server across Windows AI clients.
 
 Supports Codex, Claude Code, DeepSeek Harness, WorkBuddy AI, and Antigravity.
 Replaces any matching legacy `skydive` server entry in-place so no client ever
 ends up with duplicate servers, creates byte-exact backups for rollback, and
-verifies all 15 `nimwing_*` tools and version 3.0.0 over a real stdio handshake.
+verifies all 15 `nimwing_*` tools and version 4.0.0 over a real stdio handshake.
 """
 
 from __future__ import annotations
@@ -22,7 +22,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 ARGS = ["-I", "-m", "nimwing", "mcp"]
-VERSION = "3.0.0"
+VERSION = "4.0.0"
 TOOLS = {
     "nimwing_status",
     "nimwing_demo",
@@ -454,24 +454,38 @@ def _validate_probe(names, status):
     return len(names)
 
 
-async def probe(python: Path):
+async def probe(python: Path, *, verify_mobile=False):
     from mcp import ClientSession, StdioServerParameters
     from mcp.client.stdio import stdio_client
 
     server = StdioServerParameters(command=str(python), args=ARGS)
-    names = set()
+    schemas = {}
     async with asyncio.timeout(45):
         with open(os.devnull, "w") as errlog:
             async with stdio_client(server, errlog=errlog) as streams, ClientSession(*streams) as client:
                 await client.initialize()
                 page = await client.list_tools()
                 while True:
-                    names.update(tool.name for tool in page.tools)
+                    schemas.update((tool.name, tool.inputSchema if verify_mobile else None) for tool in page.tools)
                     if not page.nextCursor:
                         break
                     page = await client.list_tools(cursor=page.nextCursor)
                 status = await client.call_tool("nimwing_status", {})
-    return _validate_probe(names, None if status.isError else status.structuredContent)
+                report = None if status.isError else status.structuredContent
+                count = _validate_probe(set(schemas), report)
+                if verify_mobile:
+                    if not {"android", "iphone"} <= report.get("mobile", {}).keys():
+                        raise SetupError("Missing mobile capabilities in nimwing_status.")
+                    fields = schemas["nimwing_connect"].get("properties", {})
+                    if not {"device", "device_id", "transport"} <= fields.keys():
+                        raise SetupError("Missing phone options in nimwing_connect.")
+                    # An impossible combination must be rejected by routing before consent or device I/O.
+                    result = await client.call_tool("nimwing_connect", {"device": "iphone", "transport": "adb"})
+                    if not result.isError or not any(
+                        "Unsupported transport" in getattr(block, "text", "") for block in result.content
+                    ):
+                        raise SetupError("Expected iPhone over ADB to be rejected by the mobile router.")
+    return count
 
 
 def main(argv=None):

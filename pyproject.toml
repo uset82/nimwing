@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "nimwing"
-version = "3.0.0"
-description = "Nimwing — Your AI has hands now. Windows desktop automation, AI agents, voice, and Nimwing Studio."
+version = "4.0.0"
+description = "Nimwing — Your AI has hands now. Windows, Android and iPhone control from your AI assistant."
 readme = "README.md"
 license = { text = "MIT" }
 requires-python = ">=3.11"

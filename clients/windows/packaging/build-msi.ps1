@@ -5,22 +5,28 @@
 .DESCRIPTION
   1. cargo build --locked --release of nimwing-worker and nimwing-fixture with path remapping.
   2. Verified standalone CPython (python-build-standalone "install_only" for x86_64-pc-windows-msvc).
-  3. Install Nimwing 3.0.0 + exact Windows-only dependencies (wheels only) and strip build paths.
+  3. Install Nimwing 4.0.0 with mobile adapters and exact Windows dependencies. Strip build paths.
   4. Bundle Nimwing icon, CLI launchers (nimwing.cmd + skydive.cmd compat), IDE migrator, and REA
      Reconstruct helpers (REA itself remains an optional add-on).
   5. WiX Toolset 5 (pinned) builds dist\Nimwing-<version>-x64.msi and dist\SHA256SUMS.txt.
 
-  Builds locally only. Does not sign, upload, or publish externally.
+  Optionally copy just the Android companion APK beside the MSI. See android/build.py.
+  Builds locally only. Does not install, sign, upload, or publish externally.
 
 .EXAMPLE
-  powershell -ExecutionPolicy Bypass -File clients/windows/packaging/build-msi.ps1 -Version 3.0.0 -VerifyExtract
+  powershell -ExecutionPolicy Bypass -File clients/windows/packaging/build-msi.ps1 -Version 4.0.0 -VerifyExtract
+.EXAMPLE
+  python android/build.py
+  .\clients\windows\packaging\build-msi.ps1 -VerifyExtract -AndroidApk .\build\android\Nimwing-Controls.apk
 #>
 param(
   [string] $PythonUrl = "https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.13.18%2B20261215-x86_64-pc-windows-msvc-install_only.tar.gz",
   [ValidatePattern('^[0-9a-fA-F]{64}$')]
   [string] $PythonSha256 = "92289fa6f7d1a60d0f2d16518af4e18061a6a2f9408876ff8b74a7c7e87c212b",
-  [string] $Version = "3.0.0",
+  [ValidatePattern('^\d+\.\d+\.\d+$')]
+  [string] $Version = "4.0.0",
   [string] $WixVersion = "5.0.2",
+  [string] $AndroidApk,
   [switch] $SkipBuild,
   [switch] $VerifyExtract
 )
@@ -32,10 +38,25 @@ $Here = $PSScriptRoot
 $Root = (Resolve-Path (Join-Path $Here "..\..\..")).Path
 $Out = Join-Path $Here "out"
 $Dist = Join-Path $Root "dist"
-$Stage = Join-Path $Out "stage"
+$Work = Join-Path $Out $Version
+$Stage = Join-Path $Work "stage"
+$Check = Join-Path $Root "scripts\ci\check_nimwing.py"
 
-New-Item -ItemType Directory -Force -Path $Out, $Dist | Out-Null
-if (Test-Path $Stage) { Remove-Item -Recurse -Force $Stage }
+if ($AndroidApk) {
+  $Apk = Get-Item -LiteralPath $AndroidApk
+  if ($Apk.PSIsContainer -or $Apk.Extension -ne ".apk") { throw "Specify the built Android .apk file." }
+}
+
+New-Item -ItemType Directory -Force -Path $Work, $Dist | Out-Null
+function Remove-BuildDirectory([string]$Path) {
+  if (!(Test-Path -LiteralPath $Path)) { return }
+  $resolved = (Resolve-Path -LiteralPath $Path).Path
+  if ($resolved -ne $Path -or !(($resolved).StartsWith("$Work\", [StringComparison]::OrdinalIgnoreCase))) {
+    throw "Unexpected build directory: $resolved"
+  }
+  Remove-Item -LiteralPath $resolved -Recurse -Force
+}
+Remove-BuildDirectory $Stage
 New-Item -ItemType Directory -Force -Path (Join-Path $Stage "bin"), (Join-Path $Stage "runtime"), (Join-Path $Stage "scripts") | Out-Null
 
 Write-Host "1/5 native Windows workers (release)"
@@ -76,18 +97,14 @@ $Python = Join-Path $PyDir "python.exe"
 if (-not (Test-Path $Python)) { throw "the archive has no runtime\python\python.exe (use an install_only build)" }
 
 Write-Host "3/5 Nimwing package and exact Windows wheels"
-# Build a clean wheel from this checkout first so pip installs without referencing build paths
-$WheelDir = Join-Path $Out "wheels"
-if (Test-Path $WheelDir) { Remove-Item -Recurse -Force $WheelDir }
-New-Item -ItemType Directory -Force -Path $WheelDir | Out-Null
-& $Python -I -m pip install --disable-pip-version-check --no-cache-dir --no-compile --no-warn-script-location --only-binary=:all: $Root
+& $Python -I -m pip install --disable-pip-version-check --no-compile --no-warn-script-location --only-binary=:all: $Root
 if ($LASTEXITCODE -ne 0) { throw "pip install of Nimwing failed" }
 
 # Strip build-machine paths and non-portable caches
 Get-ChildItem -Path (Join-Path $PyDir "Lib\site-packages") -Recurse -Filter "direct_url.json" | Remove-Item -Force
 $PyScripts = Join-Path $PyDir "Scripts"
-if (Test-Path $PyScripts) { Remove-Item -Recurse -Force $PyScripts }
-Get-ChildItem -Path $PyDir -Recurse -Directory -Filter "__pycache__" | Remove-Item -Recurse -Force
+Remove-BuildDirectory $PyScripts
+Get-ChildItem -Path $PyDir -Recurse -Directory -Filter "__pycache__" | ForEach-Object { Remove-BuildDirectory $_.FullName }
 
 # Move setuptools share/nimwing data-files cleanly to stage\share\nimwing if placed inside runtime\python\share
 $PyShare = Join-Path $PyDir "share\nimwing"
@@ -116,11 +133,16 @@ if ($LASTEXITCODE -ne 0) { throw "nimwing.ico generation failed" }
 & $Python -I -B -m compileall -f -q -j 0 --invalidation-mode unchecked-hash -s $PyDir -p "runtime\python" (Join-Path $PyDir "Lib")
 if ($LASTEXITCODE -ne 0) { throw "compileall failed" }
 
-# Smoke-test staged standalone runtime (including tkinter, sqlite3, ssl, and Nimwing doctor)
-& $Python -I -B -c "import tkinter, sqlite3, ssl, nimwing; print('runtime', nimwing.APP_NAME, nimwing.VERSION)"
-if ($LASTEXITCODE -ne 0) { throw "bundled Python runtime check failed" }
-& $Python -I -B -m nimwing doctor
-if ($LASTEXITCODE -ne 0) { throw "staged nimwing doctor failed" }
+# Isolated runtime only. No IDE registration or real desktop/phone session.
+& $Python -I -B $Check $Version
+if ($LASTEXITCODE -ne 0) { throw "staged Nimwing check failed" }
+if ($AndroidApk) {
+  # This directory also holds build tools and the local signing key. Copy one file only.
+  $DeliveryApk = Join-Path $Work "Nimwing-Controls-$Version.apk"
+  Copy-Item -LiteralPath $Apk.FullName -Destination $DeliveryApk -Force
+  & $Python -I -B $Check --apk $DeliveryApk
+  if ($LASTEXITCODE -ne 0) { throw "invalid Android companion" }
+}
 
 # Verify zero build-machine or personal paths leaked into staged artifacts
 $Needles = @($Root, $Stage, $HOME) | ForEach-Object { $_; $_.Replace('\', '/') } | Select-Object -Unique
@@ -146,34 +168,41 @@ if (-not (Test-Path $WixExe)) {
   dotnet tool install --tool-path $Tools wix --version $WixVersion
   if ($LASTEXITCODE -ne 0) { throw "cannot install WiX $WixVersion" }
 }
-$Msi = Join-Path $Dist "Nimwing-$Version-x64.msi"
-if (Test-Path $Msi) { Remove-Item -Force $Msi }
+$Msi = Join-Path $Work "Nimwing-$Version-x64.msi"
 & $WixExe build (Join-Path $Here "Nimwing.wxs") -arch x64 -d "Version=$Version" -d "StageDir=$Stage" -o $Msi
 if ($LASTEXITCODE -ne 0) { throw "wix build failed" }
 
-$Hash = (Get-FileHash -Algorithm SHA256 $Msi).Hash.ToLowerInvariant()
-$SumsPath = Join-Path $Dist "SHA256SUMS.txt"
-Set-Content -LiteralPath $SumsPath -Value "$Hash  Nimwing-$Version-x64.msi" -Encoding ascii
-
 if ($VerifyExtract) {
-  Write-Host "5/5 Verifying MSI administrative extract and standalone doctor"
-  $VerifyDir = Join-Path $Out "msi-verify"
-  if (Test-Path $VerifyDir) { Remove-Item -Recurse -Force $VerifyDir }
+  Write-Host "5/5 Verifying MSI administrative extract, mobile adapters and stdio MCP"
+  $VerifyDir = Join-Path $Work "msi-verify"
+  Remove-BuildDirectory $VerifyDir
   New-Item -ItemType Directory -Force -Path $VerifyDir | Out-Null
-  $LogFile = Join-Path $Out "msi-extract.log"
-  $proc = Start-Process -FilePath "msiexec.exe" -ArgumentList @("/a", "`"$Msi`"", "/qn", "TARGETDIR=`"$VerifyDir`"", "/l*v", "`"$LogFile`"") -Wait -PassThru
+  $LogFile = Join-Path $Work "msi-extract.log"
+  $proc = Start-Process -FilePath "msiexec.exe" -ArgumentList @("/a", "`"$Msi`"", "/qn", "TARGETDIR=`"$VerifyDir`"", "/l*v", "`"$LogFile`"") -WindowStyle Hidden -Wait -PassThru
   if ($proc.ExitCode -ne 0) { throw "msiexec /a failed with exit $($proc.ExitCode). See $LogFile" }
   $ExtractedPy = Get-ChildItem -Path $VerifyDir -Recurse -Filter "python.exe" | Select-Object -First 1
   if (-not $ExtractedPy) { throw "Extracted MSI did not contain python.exe" }
-  $DocJson = & $ExtractedPy.FullName -I -B -m nimwing doctor
-  if ($LASTEXITCODE -ne 0) { throw "Extracted MSI nimwing doctor failed" }
-  $Doc = $DocJson | ConvertFrom-Json
-  if (-not $Doc.ok -or $Doc.version -ne $Version) { throw "Extracted MSI doctor reported unexpected status" }
-  Write-Host "Extracted MSI verified: Nimwing $($Doc.version), ok=$($Doc.ok)"
-  Remove-Item -Recurse -Force $VerifyDir
+  & $ExtractedPy.FullName -I -B $Check $Version
+  if ($LASTEXITCODE -ne 0) { throw "Extracted MSI Nimwing check failed" }
+  Remove-BuildDirectory $VerifyDir
 }
 
-Write-Host "Built:   $Msi"
-Write-Host "SHA-256: $Hash"
+# Replace only artifacts from this build after verification. Keep all older checksums.
+$Artifacts = @($Msi)
+if ($AndroidApk) { $Artifacts += $DeliveryApk }
+$SumsPath = Join-Path $Dist "SHA256SUMS.txt"
+$Sums = @()
+if (Test-Path -LiteralPath $SumsPath) { $Sums = @(Get-Content -LiteralPath $SumsPath) }
+foreach ($Source in $Artifacts) {
+  $Name = Split-Path -Leaf $Source
+  $Target = Join-Path $Dist $Name
+  Copy-Item -LiteralPath $Source -Destination $Target -Force
+  $Hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $Target).Hash.ToLowerInvariant()
+  $Sums = @($Sums | Where-Object { $_ -notmatch ('^[a-f0-9]{64}\s+\*?' + [regex]::Escape($Name) + '$') })
+  $Sums += "$Hash  $Name"
+  Write-Host "Built:   $Target"
+  Write-Host "SHA-256: $Hash"
+}
+Set-Content -LiteralPath $SumsPath -Value $Sums -Encoding ascii
 Write-Host "Sums:    $SumsPath"
-Write-Host "Not signed and not published. Install locally with: msiexec /i `"$Msi`""
+Write-Host "The MSI is unsigned. Nothing was installed or published."
