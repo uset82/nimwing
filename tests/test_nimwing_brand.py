@@ -70,13 +70,19 @@ def test_public_readme_english_opening_sections_and_links():
         "## AI Voice & Free Models",
         "## Nimwing Studio",
         "## Privacy & Safety",
-        "## Why Nimwing?",
         "## Contributing, Roadmap, Credits & License",
     ):
         assert required in readme, f"Missing README block: {required}"
 
-    # Ensure inherited macOS installer & commercial Freefall claims are removed from README
-    for forbidden in ("Freefall-macOS.dmg", "brew install --cask", "macOS 14", "The #1 open-source alternative"):
+    # Ensure inherited macOS installer, commercial Freefall claims, and removed sections stay out of README
+    for forbidden in (
+        "Freefall-macOS.dmg",
+        "brew install --cask",
+        "macOS 14",
+        "The #1 open-source alternative",
+        "## Why Nimwing?",
+        "Pythagorean numerology",
+    ):
         assert forbidden not in readme, f"Forbidden inherited text found in README: {forbidden}"
 
     # Verify every local markdown link and HTML srcset/src resolves inside the repository

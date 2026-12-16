@@ -188,23 +188,6 @@ Existing projects and task databases from SkyDive Studio migrate reversibly with
 
 ---
 
-## Why Nimwing?
-
-**Nimwing** blends *nimble* and *wing* — fast, light, precise flight across your desktop while keeping a natural link back to the project's **SkyDive** origins.
-
-As a creative motif, the brand uses Pythagorean numerology:
-
-| N | I | M | W | I | N | G |
-| :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| 5 | 9 | 4 | 5 | 9 | 5 | 7 |
-
-- **Nimwing:** `44 → 8`
-- **Your AI has hands now.:** `80 → 8`
-
-This double-eight (`44/8 · 80/8`) inspired the infinity-wing emblem — two outstretched wings curving through an infinity symbol anchored by a precision cursor, symbolizing continuous execution and bringing ideas into form. Numerology is purely creative inspiration and carries no commercial claims. Preliminary checks found no exact matches on GitHub, PyPI, npm, or crates.io; formal legal trademark clearance remains pending.
-
----
-
 ## Contributing, Roadmap, Credits & License
 
 ### Contributing
