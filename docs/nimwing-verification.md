@@ -1,8 +1,36 @@
-# Nimwing 3.0.0 for Windows x64 — Verification Report
+# Nimwing verification report
+
+## 4.0.0 Windows x64 and experimental phone connections
+
+Checked locally on Windows x64 on December 16, 2026. **Physical device acceptance is still open.** The installed 3.0.0 runtime and IDE registrations stayed in place. This build was extracted for testing. It was never installed over 3.0.0 or published.
+
+| Local artifact | SHA-256 |
+| --- | --- |
+| `dist/Nimwing-4.0.0-x64.msi` (unsigned) | `a2d781e9bd872e6bbbbeac4ce956018f2cb0344bd9fde50a40df21b65c1e42a1` |
+| `dist/Nimwing-Controls-4.0.0.apk` (optional, development signature) | `a0d23fe5f2ca1afc0696c3a4b0bf8f20a32518fe149e060faa0ec15ef6d3724c` |
+
+The SHA-256 digests of both files and the previous Windows installer matched `dist/SHA256SUMS.txt`. A rebuild can produce different digests.
+
+| Check | Result and scope |
+| --- | --- |
+| Python | 668 passed, 4 skipped, 1,497 deselected with `pytest -o addopts="" tests -k "mobile or nimwing or skydive"`. Skips covered two opt-in desktop fixtures, a symlink permission and an optional legacy REA integration. |
+| Rust | 89 passed in the client core, Windows library and two worker binaries. Two interactive rendering checks were ignored. |
+| Calculator over MCP | The real in-memory MCP server and benchmark completed `125 × 48 = 6000`, Pause, Resume and Stop using synthetic Android, iPhone USB and AirPlay screens, simulated input and a test operator. Separate benchmark tests cover Windows and partial or failed outcomes. |
+| Windows package | Staging and administrative MSI extraction passed the isolated runtime check. Nimwing Python sources matched the checkout byte for byte. Doctor, all 15 stdio MCP tools, device selection fields and rejection of an invalid iPhone transport passed. |
+| Android companion | JVM connection tests, APK contents and local signature checks passed. The companion adds Pause and Stop. No APK was installed on a device. |
+| Other checks | Ruff lint and formatting, dependency pin, workflow and leak checks passed. The Windows OCR helper recognized a synthetic Calculator image. The [Orca setup example](orca.md) was checked locally. Orca itself was not installed or tested. |
+
+### Still to verify
+
+No Android or iPhone was detected for the attended benchmark. Run the [Calculator check](mobile.md#attended-calculator-check) on Windows, Android and iPhone, then follow the [acceptance checklist](mobile/spec.md) on physical hardware. Include real F8 approval, mouse and touch interruption, the marker, text entry, protected screens, device removal and recovery. Screen recognition can miss sensitive content. Test with disposable data.
+
+The 4.0.0 clean install, in-place upgrade, uninstall, IDE reloads and real phone pairing still need separate checks. Results in the following section apply only to 3.0.0.
+
+## Historical 3.0.0 Windows x64 report
 
 Verification performed locally on Windows x64 on December 15, 2026. No builds, tags, or releases were published externally.
 
-## Release artifact & checksum
+### Release artifact & checksum
 
 - **Installer:** `dist/Nimwing-3.0.0-x64.msi` (unsigned local build)
 - **Checksum file:** `dist/SHA256SUMS.txt`
@@ -12,7 +40,7 @@ Verification performed locally on Windows x64 on December 15, 2026. No builds, t
 - **Packager:** WiX Toolset `5.0.2`, per-user scope (`%LOCALAPPDATA%\Programs\Nimwing`), zero ICE errors or warnings
 - **Optional REA add-on:** Detected separately at `%LOCALAPPDATA%\Programs\REA` (`7.1.0`), not required for core installation
 
-## Checks performed
+### Checks performed
 
 | Check | Result | Details |
 | --- | --- | --- |
@@ -30,7 +58,7 @@ Verification performed locally on Windows x64 on December 15, 2026. No builds, t
 | Floating bar, marker & pause/resume | **Pass** | Real Win32 layered overlay launched on `DISPLAY1`, reported `capture_excluded: true` (`SetWindowDisplayAffinity`), rendered Nimwing's winged infinity-cursor emblem, transitioned across `preview` → `paused` → `active` with marker coordinates, and closed cleanly |
 | Clean-copy README & CLI check | **Pass** | Copied public docs and assets to a clean temp directory; verified all 12 local README links/images, `nimwing --version`, `nimwing demo`, and temporary `skydive --version` compatibility alias |
 
-## Rollback instructions
+### Rollback instructions
 
 All backups were stored locally without altering legacy SkyDive files or credentials:
 

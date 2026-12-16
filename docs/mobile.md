@@ -12,6 +12,8 @@
 
 `auto` never switches to AirPlay. Windows remains the default device. Set any environment variables in the MCP server's environment or launch the IDE from the PowerShell session where you set them. Restart the IDE after changing its environment. The `mobile` section of `nimwing doctor` or `nimwing_status` shows prerequisites without connecting to a phone.
 
+To coordinate multiple agents from a phone, see the optional [Orca setup guide](orca.md). Give one Windows operator control of the device. Local approvals and Resume still require you at the PC.
+
 ## Android over ADB
 
 1. Install [Android SDK Platform-Tools](https://developer.android.com/tools/releases/platform-tools) on Windows and put `adb.exe` on `PATH`.

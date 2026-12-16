@@ -6,11 +6,13 @@
 
 1. Select the local Windows host in Orca. Keep the PC awake and unlocked while using Nimwing. Pick one agent and workspace to operate devices. Other agents can review code and write tests in parallel.
 2. Look under **Settings → MCP servers → In your agents**. If that agent already has a working `nimwing` server, keep its configuration and skip adding a second copy. Moving a server to Orca changes the original agent settings and can affect standalone IDE use.
-3. For a new setup, run the following in PowerShell after [installing Nimwing](installation.md). It prints a configuration block using the installed Windows interpreter. It reads no credentials and changes no files.
+3. For a new setup, run the following in PowerShell after [installing Nimwing 4](installation.md). To keep a 3.0 installation in place, use the second runtime line instead from a checkout with a working Nimwing 4 virtual environment. The example prints a configuration block without changing IDE settings.
 
 ```powershell
 $runtime = Join-Path $env:LOCALAPPDATA 'Programs\Nimwing\runtime\python\python.exe'
-if (!(Test-Path -LiteralPath $runtime -PathType Leaf)) { throw 'Install the Nimwing MSI first.' }
+# $runtime = (Resolve-Path .\.venv\Scripts\python.exe).Path
+if (!(Test-Path -LiteralPath $runtime -PathType Leaf)) { throw 'Check the Nimwing runtime path.' }
+if ((& $runtime -I -B -m nimwing --version) -ne 'Nimwing 4.0.0') { throw 'Select the 4.0.0 runtime first.' }
 @{
   mcpServers = @{
     nimwing = @{
@@ -21,8 +23,8 @@ if (!(Test-Path -LiteralPath $runtime -PathType Leaf)) { throw 'Install the Nimw
 } | ConvertTo-Json -Depth 5
 ```
 
-4. Paste the output into **Add a server → Custom server**. Restrict the server to the intended agent and workspace. Disable **Share one process across agents**. Leave Nimwing out of unattended bots and remote runtimes. Check other agents' own configurations separately.
-5. Open a fresh chat. Ask the selected operator to call `nimwing_status` and confirm version 4.0.0, 15 tools and the Android and iPhone transport options. A disconnected status is normal before a task.
+4. Paste the output into **Add a server → Custom server**. Orca defaults to all installed agents. Before starting work, restrict the server to the intended agent and workspace. Exclude future workspaces and disable **Share one process across agents**. Leave Nimwing out of unattended bots and remote runtimes. Check other agents' own configurations separately.
+5. Open a fresh chat. Verify the tool list contains 15 `nimwing_*` tools. Ask the selected operator to call `nimwing_status` and confirm version 4.0.0 and the Android and iPhone transport options. A disconnected status is normal before a task.
 
 ## Try a supervised task
 

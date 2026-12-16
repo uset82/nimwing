@@ -358,7 +358,7 @@ def test_failed_start_cleans_only_valid_session_ids_and_never_redirects(appium):
 @pytest.mark.parametrize(
     ("name", "value"),
     [
-        ("NIMWING_APPIUM_PORT", "4723@other.invalid"),
+        ("NIMWING_APPIUM_PORT", "4723@example.org"),
         ("NIMWING_APPIUM_PORT", "65536"),
         ("NIMWING_IOS_VERSION", "17.9"),
         ("NIMWING_IOS_VERSION", ""),
